@@ -1,13 +1,13 @@
-#include "ExamplePlugin.hpp"
+#include "DummyClasses.hpp"
 
-#include "ExamplePluginWidget.hpp"
+#include "DummyClassesWidget.hpp"
 #include "PluginManifest.hpp"
 
-ExamplePlugin::ExamplePlugin() = default;
-ExamplePlugin::~ExamplePlugin() = default;
+DummyClasses::DummyClasses() = default;
+DummyClasses::~DummyClasses() = default;
 
 // Edit PluginManifest.hpp instead of this
-QVariantMap ExamplePlugin::manifest() const {
+QVariantMap DummyClasses::manifest() const {
     return {
         { "id", PluginManifest::ID },
         { "title", PluginManifest::TITLE },
@@ -20,15 +20,15 @@ QVariantMap ExamplePlugin::manifest() const {
     };
 }
 
-QWidget* ExamplePlugin::start() {
-    mWidget = std::make_unique<ExamplePluginWidget>();
+QWidget* DummyClasses::start() {
+    mWidget = std::make_unique<DummyClassesWidget>();
     return mWidget.get();
 }
 
-void ExamplePlugin::tabOpened() {
-    mWidget->updateRocketLeaguePath();
+void DummyClasses::tabOpened() {
+    mWidget->refresh();
 }
 
-void ExamplePlugin::stop() {
+void DummyClasses::stop() {
     mWidget.reset();
 }

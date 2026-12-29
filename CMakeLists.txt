@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ExamplePlugin LANGUAGES CXX)
+project(DummyClasses LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,16 +11,16 @@ set(CMAKE_AUTOMOC ON)
 # More modules, such as Network, go here and in target_link_libraries
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
-add_library(ExamplePlugin MODULE
-    include/ExamplePlugin.hpp
-    include/ExamplePluginWidget.hpp
+add_library(DummyClasses MODULE
+    include/DummyClasses.hpp
+    include/DummyClassesWidget.hpp
     include/PluginManifest.hpp
     include/RLMMInterface.hpp
-    src/ExamplePlugin.cpp
-    src/ExamplePluginWidget.cpp
+    src/DummyClasses.cpp
+    src/DummyClassesWidget.cpp
 )
-target_include_directories(ExamplePlugin PRIVATE include)
-target_compile_definitions(ExamplePlugin PRIVATE PLUGIN_VERSION="${PLUGIN_VERSION}")
-target_link_libraries(ExamplePlugin PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+target_include_directories(DummyClasses PRIVATE include)
+target_compile_definitions(DummyClasses PRIVATE PLUGIN_VERSION="${PLUGIN_VERSION}")
+target_link_libraries(DummyClasses PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
-install(TARGETS ExamplePlugin DESTINATION .)
+install(TARGETS DummyClasses DESTINATION .)
