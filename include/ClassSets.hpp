@@ -9,7 +9,7 @@
 // Which of the game's classes are written.
 enum class ClassSet {
     Base,        // Those of RL-Dummy-Classes
-    Extended,    // Those that are useful for custom maps
+    Recommended, // Updated and filtered set
     Full,        // All
     Custom       // A checklist of the user
 };
@@ -27,5 +27,5 @@ const QList<ClassSetInfo>& classSets();
 // The checklist is a file, and only needed for Custom. Throws a dummygen::PackageError if it cannot be used.
 dummygen::ClassFilter loadClassFilter(ClassSet set, const QString& checklist);
 
-// A checklist to start with. It has all of the game's classes, with those marked that Extended leaves out.
-QByteArray extendedChecklist();
+// A checklist to start with. It has all of the game's classes, marking those which Recommended leaves out.
+QByteArray recommendedChecklist();

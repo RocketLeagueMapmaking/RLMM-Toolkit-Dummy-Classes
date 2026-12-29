@@ -15,10 +15,10 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
 
    | | |
    |---|---|
-   | **Base** | The classes of [RL-Dummy-Classes](https://github.com/RocketLeagueMapmaking/RL-Dummy-Classes), as far as the game still has them |
-   | **Extended** | All classes that are useful for custom maps, and those that are new in the game |
+   | **Base** | The classes of [RL-Dummy-Classes](https://github.com/RocketLeagueMapmaking/RL-Dummy-Classes) |
+   | **Recommended** | Updated and improved classes |
    | **Full** | All of the game's classes |
-   | **Custom** | Your own checklist, a `.csv` file. **New** saves the one of Extended, for you to edit. Any mark in the column `Extraneous` leaves out the class in the column `Class` |
+   | **Custom** | Your own checklist, a `.csv` file. **New** saves the set of Recommended, for you to edit. Any mark in the column `Extraneous` leaves out the class in the column `Class` |
 
    Classes that others are based on are always written, because UDK cannot compile the others without them.
 3. Choose an output folder and the folder of your UDK, and press **Generate**. UDK's compiled scripts tell which
@@ -73,7 +73,7 @@ other packages need is written.
   | `Writer` | Writes UnrealScript |
 
 - `src/DummyClassesWidget.cpp` is the tab.
-- `src/ClassSets.cpp` has the sets of classes, and `lists` which classes are in them. `extended.csv` is the
+- `src/ClassSets.cpp` has the sets of classes, and `lists` which classes are in them. `recommended.csv` is the
   `game_classes.csv` of dummygen.
 - `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
   `DefaultEngine.ini`.

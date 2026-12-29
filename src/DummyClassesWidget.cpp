@@ -157,7 +157,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
     auto* sets = new QHBoxLayout();
     sets->setSpacing(0);
     sets->setAlignment(Qt::AlignLeft);
-    const QString saved = settings().value("set", "Extended").toString();
+    const QString saved = settings().value("set", "Recommended").toString();
     for (int i = 0; i < classSets().size(); ++i) {
         const ClassSetInfo& info = classSets()[i];
         auto* button = new QPushButton(toolkitIcon(info.icon), info.name);
@@ -179,7 +179,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
     mChecklistEdit.setText(settings().value("checklist").toString());
     mChecklistButton.setText("Browse...");
     mSaveChecklistButton.setText("New...");
-    mSaveChecklistButton.setToolTip("Saves the list of Extended as a file that you can edit");
+    mSaveChecklistButton.setToolTip("Save Recommended list to CSV");
     connect(&mChecklistEdit, &QLineEdit::editingFinished, this, [this]() {
         settings().setValue("checklist", mChecklistEdit.text());
         updateClassSet();
@@ -268,7 +268,7 @@ void DummyClassesWidget::onSaveChecklistClicked() {
     if (path.isEmpty()) {
         return;    // Canceled
     }
-    const QByteArray list = extendedChecklist();
+    const QByteArray list = recommendedChecklist();
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(list) != list.size() || !file.flush()) {
         QMessageBox::warning(this, "New checklist", file.errorString());

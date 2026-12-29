@@ -34,7 +34,7 @@ struct ClassRecord {
     // What changes when the other one is replaced with this one
     Difference differenceTo(const ClassRecord& other) const;
 
-    QString set;          // Such as Extended
+    QString set;          // Such as Recommended
     QString version;      // Of the plugin
     QDateTime date;
     int classCount = 0;

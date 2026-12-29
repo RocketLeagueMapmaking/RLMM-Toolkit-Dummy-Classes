@@ -20,13 +20,13 @@ QByteArray readFile(const QString& path) {
 const QList<ClassSetInfo>& classSets() {
     static const QList<ClassSetInfo> instance = {
         { ClassSet::Base, "Base", "navigation/layers-1",
-            "The classes of RL-Dummy-Classes, as far as the game still has them" },
-        { ClassSet::Extended, "Extended", "navigation/layers-2",
-            "All classes that are useful for custom maps, and those that are new in the game" },
+            "The classes of RL-Dummy-Classes" },
+        { ClassSet::Recommended, "Recommended", "navigation/layers-2",
+            "Updated and improved classes" },
         { ClassSet::Full, "Full", "navigation/layers-4",
             "All of the game's classes" },
         { ClassSet::Custom, "Custom", "misc/items-list",
-            "Your own checklist, a .csv file. Any mark in the column Extraneous leaves out the class in the column Class" },
+            "Your own checklist, a .csv file. x in Extraneous removes them." },
     };
     return instance;
 }
@@ -35,8 +35,8 @@ dummygen::ClassFilter loadClassFilter(ClassSet set, const QString& checklist) {
     switch (set) {
     case ClassSet::Base:
         return dummygen::ClassFilter::onlyThese(readFile(":/DummyClasses/lists/base.txt").toStdString());
-    case ClassSet::Extended:
-        return dummygen::ClassFilter::fromChecklist(extendedChecklist().toStdString());
+    case ClassSet::Recommended:
+        return dummygen::ClassFilter::fromChecklist(recommendedChecklist().toStdString());
     case ClassSet::Full:
         return {};
     case ClassSet::Custom:
@@ -45,6 +45,6 @@ dummygen::ClassFilter loadClassFilter(ClassSet set, const QString& checklist) {
     return {};
 }
 
-QByteArray extendedChecklist() {
-    return readFile(":/DummyClasses/lists/extended.csv");
+QByteArray recommendedChecklist() {
+    return readFile(":/DummyClasses/lists/recommended.csv");
 }
