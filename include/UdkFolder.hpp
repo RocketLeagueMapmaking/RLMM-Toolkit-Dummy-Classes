@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -9,6 +10,7 @@
 #include <unordered_set>
 
 #include "ClassRecord.hpp"
+#include "Progress.hpp"
 
 // The dummy classes that a UDK has.
 struct InstalledClasses {
@@ -50,7 +52,10 @@ public:
 
     // Generated classes in packages that UDK has itself, such as engine.akevent. Also earlier ones, because
     // the compiled scripts can still have them
-    std::unordered_set<std::string> generatedClasses() const;
+    std::unordered_set<std::string> generatedClasses(const Progress& progress) const;
+
+    // The number of source files of each package, by its name in lower case
+    QMap<QString, int> sourceCounts() const;
 
     // Looks at Development\Src
     InstalledClasses installedClasses() const;
@@ -60,14 +65,14 @@ public:
     //
     // Hand-made and edited classes are kept in a new folder in Development\DummyClassesBackup, which
     // backupPath() returns afterwards. It is empty if there was nothing to keep.
-    QString install(const QString& folder);
+    QString install(const QString& folder, const Progress& progress);
     QString backupPath() const { return mBackup; }
 
 private:
     QFileInfoList dummySources() const;
     bool isInIni() const;
 
-    QString removeInstalled(const InstalledClasses& installed);
+    QString removeInstalled(const InstalledClasses& installed, const std::unordered_set<std::string>& generated);
     QString updateIni();
     bool backUp(const QString& path, bool move = false);
 

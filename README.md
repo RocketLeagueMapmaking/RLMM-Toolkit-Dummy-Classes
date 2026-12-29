@@ -80,6 +80,7 @@ other packages need is written.
 - `src/CorePackages.cpp` looks for the game's packages, and checks them.
 - `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
   `DefaultEngine.ini`.
+- `include/Progress.hpp` is how work in the background reports its progress.
 - `src/UdkBuild.cpp` rebuilds UDK, and reads its output.
 - `src/GeneratedClasses.cpp` saves the generated classes, and `src/ClassRecord.cpp` what is known about them.
 - `include/PluginManifest.hpp` has the plugin's name, author and so on. The build takes the version from the

@@ -20,6 +20,10 @@ const char* const INI = "UDKGame/Config/DefaultEngine.ini";
 // Those that the game has in common with UDK. Dummies are only added to these, not to UDK's other packages
 const QStringList UDK_PACKAGES = { "Core", "Engine", "GFxUI" };
 
+// How far the progress of installing is when UDK's sources were searched, and when the old classes are gone
+const int SEARCHED_PERCENT = 40;
+const int REMOVED_PERCENT = 50;
+
 const int SAMPLE_SIZE = 10;                // Files that are looked at to tell where all of them come from
 const int CLOCK_TOLERANCE_SECONDS = 2;    // Some file systems only store every other second
 
@@ -47,6 +51,11 @@ const Milestone MILESTONES[] = {
 bool contains(const QString& path, const char* text) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) && file.readAll().contains(text);
+}
+
+// From a path such as Engine/Classes/AkEvent.uc to a name such as engine.akevent
+std::string className(const QString& path) {
+    return (path.section('/', 0, 0) + "." + QFileInfo(path).completeBaseName()).toLower().toStdString();
 }
 
 QString shortDate(const QDateTime& date) {
@@ -135,20 +144,32 @@ QStringList UdkFolder::dummyScripts() const {
     return paths;
 }
 
-std::unordered_set<std::string> UdkFolder::generatedClasses() const {
+std::unordered_set<std::string> UdkFolder::generatedClasses(const Progress& progress) const {
     std::unordered_set<std::string> classes;
     for (const QString& name : ClassRecord::load(mDir.filePath(SOURCES)).addedToUdk) {
         classes.insert(name.toStdString());
     }
+    // This opens every file of these packages, which takes a while if a virus scanner looks at them
+    QFileInfoList files;
     for (const QString& package : UDK_PACKAGES) {
-        const QDir folder(mDir.filePath(QString(SOURCES) + "/" + package + "/Classes"));
-        for (const QFileInfo& file : folder.entryInfoList({ "*.uc" }, QDir::Files)) {
-            if (GeneratedClasses::isGenerated(file.filePath())) {
-                classes.insert((package + "." + file.completeBaseName()).toLower().toStdString());
-            }
+        files += QDir(mDir.filePath(QString(SOURCES) + "/" + package + "/Classes")).entryInfoList({ "*.uc" }, QDir::Files);
+    }
+    for (int i = 0; i < files.size(); ++i) {
+        if (GeneratedClasses::isGenerated(files[i].filePath())) {
+            classes.insert(className(QDir(mDir.filePath(SOURCES)).relativeFilePath(files[i].filePath())));
         }
+        progress(100 * (i + 1) / int(files.size()));
     }
     return classes;
+}
+
+QMap<QString, int> UdkFolder::sourceCounts() const {
+    QMap<QString, int> counts;
+    const QDir sources(mDir.filePath(SOURCES));
+    for (const QString& package : sources.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        counts.insert(package.toLower(), int(QDir(sources.filePath(package + "/Classes")).entryList({ "*.uc" }, QDir::Files).size()));
+    }
+    return counts;
 }
 
 // Those of the packages that UDK does not have itself
@@ -218,7 +239,7 @@ InstalledClasses UdkFolder::installedClasses() const {
 
 // ---------- installing ----------
 
-QString UdkFolder::install(const QString& folder) {
+QString UdkFolder::install(const QString& folder, const Progress& progress) {
     ClassRecord record = ClassRecord::load(folder);
     if (!record.isValid()) {
         return "There are no generated classes in the output folder";
@@ -241,13 +262,15 @@ QString UdkFolder::install(const QString& folder) {
     }
 
     mBackup.clear();
-    std::unordered_set<std::string> added = generatedClasses();
-    QString error = removeInstalled(installedClasses());
+    std::unordered_set<std::string> added = generatedClasses([&progress](int percent) { progress(SEARCHED_PERCENT * percent / 100); });
+    const QString error = removeInstalled(installedClasses(), added);
     if (!error.isEmpty()) {
         return error;
     }
+    progress(REMOVED_PERCENT);
 
     const QDir sources(mDir.filePath(SOURCES));
+    int written = 0;
     for (auto content = contents.begin(); content != contents.end(); ++content) {
         const QString path = sources.filePath(content.key());
         if (QFile::exists(path) && !backUp(path)) {
@@ -256,10 +279,12 @@ QString UdkFolder::install(const QString& folder) {
         if (!writeFile(path, *content)) {
             return couldNot("write", path);
         }
+        if (UDK_PACKAGES.contains(content.key().section('/', 0, 0))) {
+            added.insert(className(content.key()));
+        }
+        progress(REMOVED_PERCENT + (100 - REMOVED_PERCENT) * ++written / int(contents.size()));
     }
 
-    const std::unordered_set<std::string> current = generatedClasses();
-    added.insert(current.begin(), current.end());
     record.addedToUdk.clear();
     for (const std::string& name : added) {
         record.addedToUdk.append(QString::fromStdString(name));
@@ -271,7 +296,7 @@ QString UdkFolder::install(const QString& folder) {
     return updateIni();
 }
 
-QString UdkFolder::removeInstalled(const InstalledClasses& installed) {
+QString UdkFolder::removeInstalled(const InstalledClasses& installed, const std::unordered_set<std::string>& generated) {
     const QDir sources(mDir.filePath(SOURCES));
     if (installed.source == InstalledClasses::Source::Plugin) {
         // Other files in these folders are from the user, because the plugin has emptied them before
@@ -308,7 +333,8 @@ QString UdkFolder::removeInstalled(const InstalledClasses& installed) {
     }
     for (const QString& package : UDK_PACKAGES) {
         for (const QFileInfo& file : QDir(sources.filePath(package + "/Classes")).entryInfoList({ "*.uc" }, QDir::Files)) {
-            if (GeneratedClasses::isGenerated(file.filePath()) && !backUp(file.filePath(), true)) {
+            const bool isKnown = generated.count(className(sources.relativeFilePath(file.filePath()))) > 0;
+            if (isKnown && GeneratedClasses::isGenerated(file.filePath()) && !backUp(file.filePath(), true)) {
                 return couldNot("move", file.filePath());
             }
         }

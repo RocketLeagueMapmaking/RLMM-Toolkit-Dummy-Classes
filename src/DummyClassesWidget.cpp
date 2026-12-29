@@ -5,15 +5,14 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
-#include <QHBoxLayout>
 #include <QLoggingCategory>
 #include <QMessageBox>
 #include <QSettings>
-#include <QVBoxLayout>
 
 #include <exception>
 #include <initializer_list>
 #include <memory>
+#include <numeric>
 #include <utility>
 
 #include "GeneratedClasses.hpp"
@@ -28,6 +27,10 @@ Q_LOGGING_CATEGORY(pluginLog, PluginManifest::ID)
 const int WORKER_STACK_SIZE = 16 * 1024 * 1024;    // The generator follows long chains of classes
 const int MAX_LOGGED_FAILURES = 20;
 const int PACKAGES_PER_ROW = 3;
+
+// How far the progress of generating is after UDK's sources were searched, and before the files are saved
+const int SEARCHED_PERCENT = 30;
+const int GENERATED_PERCENT = 60;
 
 // Not next to the DLL, because the toolkit deletes that folder when it updates the plugin.
 QSettings settings() {
@@ -91,10 +94,15 @@ DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
     layout->addWidget(createPackagesBox());
     layout->addWidget(createClassesBox());
     layout->addWidget(createUdkBox());
-    layout->addWidget(createStatusBox());
     layout->addStretch();
 
-    connect(this, &DummyClassesWidget::progressed, &mProgress, &QProgressBar::setValue);
+    connect(this, &DummyClassesWidget::progressed, this, [this](int percent) {
+        if (mActiveTask) {
+            mActiveTask->progress.setValue(percent);
+        }
+        });
+    connect(&mBuild, &UdkBuild::packageStarted, this, &DummyClassesWidget::onBuildPackageStarted);
+    connect(&mBuild, &UdkBuild::finished, this, &DummyClassesWidget::finishTask);
 
     updateClassSet();
     refresh();
@@ -242,7 +250,6 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
     connect(&mGenerateButton, &QPushButton::clicked, this, &DummyClassesWidget::onGenerateClicked);
     auto* work = new QHBoxLayout();
     work->addWidget(&mGenerateButton);
-    work->addWidget(&mGenerateHint, 1);
 
     mSetDescription.setWordWrap(true);
     auto* box = new QGroupBox("Classes");
@@ -252,6 +259,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
     layout->addWidget(&mChecklistRow);
     layout->addLayout(createPathRow("file/folder", "Folder", { &mOutputEdit, &mOutputButton }));
     layout->addLayout(work);
+    addTo(work, layout, mGenerateTask);
     return box;
 }
 
@@ -334,13 +342,13 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
     auto* work = new QHBoxLayout();
     work->addWidget(&mInstallButton);
     work->addWidget(&mRebuildButton);
-    work->addWidget(&mInstallHint, 1);
 
     auto* box = new QGroupBox("UDK");
     auto* layout = new QVBoxLayout(box);
     layout->addLayout(createPathRow("file/folder", "Folder", { &mUdkEdit, &mUdkButton }));
     layout->addWidget(&mUdkStatus);
     layout->addLayout(work);
+    addTo(work, layout, mUdkTask);
     return box;
 }
 
@@ -377,31 +385,15 @@ void DummyClassesWidget::updateInstalled() {
 
 // ---------- work ----------
 
-QGroupBox* DummyClassesWidget::createStatusBox() {
-    mCancelButton.setText("Cancel");
-    connect(&mCancelButton, &QPushButton::clicked, this, &DummyClassesWidget::onCancelClicked);
-    connect(&mBuild, &UdkBuild::packageStarted, this, [this](const QString& name) {
-        mActivity = "Rebuilding UDK: " + name;
-        updateState();
-        });
-    connect(&mBuild, &UdkBuild::finished, this, [this](bool succeeded, const QString& result) {
-        mActivity.clear();
-        mSummary = result;
-        mProgress.setRange(0, 100);
-        mProgress.setValue(succeeded ? 100 : 0);
-        refresh();
-        });
+// The progress bar goes next to the buttons that start the work, and the status below them.
+void DummyClassesWidget::addTo(QHBoxLayout* buttons, QVBoxLayout* section, Task& task) {
+    task.cancelButton.setText("Cancel");
+    connect(&task.cancelButton, &QPushButton::clicked, this, &DummyClassesWidget::onCancelClicked);
+    buttons->addWidget(&task.cancelButton);
+    buttons->addWidget(&task.progress, 1);
 
-    auto* work = new QHBoxLayout();
-    work->addWidget(&mProgress, 1);
-    work->addWidget(&mCancelButton);
-
-    mStatus.setWordWrap(true);
-    auto* box = new QGroupBox("Status");
-    auto* layout = new QVBoxLayout(box);
-    layout->addLayout(work);
-    layout->addWidget(&mStatus);
-    return box;
+    task.status.setWordWrap(true);
+    section->addWidget(&task.status);
 }
 
 void DummyClassesWidget::onGenerateClicked() {
@@ -417,19 +409,21 @@ void DummyClassesWidget::onGenerateClicked() {
     input->game = mPackages.paths();
     input->udk = toPaths(udk.scripts());
     input->comments = toPaths(udk.dummyScripts());
-    input->generatedBefore = udk.generatedClasses();
 
     const QString output = mOutputEdit.text();
     const QString checklist = mChecklistEdit.text();
     const ClassSetInfo set = classSet();
     auto summary = std::make_shared<QString>();
-    runInBackground("Generating...", [this, input, output, checklist, set, summary]() -> QString {
+    startTask(mGenerateTask, "Generating classes...", true);
+    runInBackground([this, udk, input, output, checklist, set, summary]() -> QString {
         input->filter = loadClassFilter(set.set, checklist);
-        const dummygen::GeneratorResult result = dummygen::generate(*input, [this](int percent) {
-            emit progressed(percent);
-            return !QThread::currentThread()->isInterruptionRequested();
+        input->generatedBefore = udk.generatedClasses(progressBetween(0, SEARCHED_PERCENT));
+        const Progress generating = progressBetween(SEARCHED_PERCENT, GENERATED_PERCENT);
+        const dummygen::GeneratorResult result = dummygen::generate(*input, [&generating](int percent) {
+            generating(percent);
+            return true;
             });
-        const QString error = GeneratedClasses::save(result, set.name, output);
+        const QString error = GeneratedClasses::save(result, set.name, output, progressBetween(GENERATED_PERCENT, 100));
         if (!error.isEmpty()) {
             return error;
         }
@@ -446,9 +440,7 @@ void DummyClassesWidget::onGenerateClicked() {
             *summary += "\nNot everything could be read, see File > View Log";
         }
         return {};
-        }, [this, summary]() {
-            mSummary = *summary;
-            });
+        }, [summary]() { return *summary; });
 }
 
 void DummyClassesWidget::onInstallClicked() {
@@ -469,31 +461,40 @@ void DummyClassesWidget::onInstallClicked() {
 
     const QString output = mOutputEdit.text();
     auto udk = std::make_shared<UdkFolder>(mUdkEdit.text());
-    mProgress.setRange(0, 0);    // It does not take long enough to count
-    runInBackground("Installing...", [udk, output]() {
-        const QString error = udk->install(output);
+    startTask(mUdkTask, "Installing classes...", false);    // It would leave UDK with half of them
+    runInBackground([this, udk, output]() {
+        const QString error = udk->install(output, progressBetween(0, 100, false));
         const QString backup = udk->backupPath().isEmpty() ? "" : ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
         return error.isEmpty() ? QString() : error + backup;
-        }, [this, udk]() {
-            updateInstalled();
-            mSummary = "Installed " + mInstalled.description;
+        }, [udk]() {
+            QString summary = "Installed " + udk->installedClasses().description;
             if (!udk->backupPath().isEmpty()) {
-                mSummary += ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
+                summary += ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
             }
-            qCInfo(pluginLog).noquote() << mSummary;
+            qCInfo(pluginLog).noquote() << summary;
+            return summary;
             });
 }
 
 void DummyClassesWidget::onRebuildClicked() {
-    mActivity = "Rebuilding UDK...";
-    mSummary.clear();
-    mProgress.setRange(0, 0);    // UDK does not say how far it is
-    updateState();
-    mBuild.start(UdkFolder(mUdkEdit.text()).compiler());
+    const UdkFolder udk(mUdkEdit.text());
+    mBuildCounts = udk.sourceCounts();
+    mBuildTotal = qMax(1, std::accumulate(mBuildCounts.begin(), mBuildCounts.end(), 0));
+    mBuildDone = 0;
+    startTask(mUdkTask, "Rebuilding UDK...", true);
+    mBuild.start(udk.compiler());
+}
+
+// UDK does not say how far it is, only which package it compiles next. The number of files tells about how
+// long each of them takes.
+void DummyClassesWidget::onBuildPackageStarted(const QString& name) {
+    mUdkTask.status.setText("Rebuilding UDK: " + name);
+    mUdkTask.progress.setValue(100 * mBuildDone / mBuildTotal);
+    mBuildDone += mBuildCounts.take(name.toLower());
 }
 
 void DummyClassesWidget::onCancelClicked() {
-    mCancelButton.setEnabled(false);
+    mActiveTask->cancelButton.setEnabled(false);
     if (mWorker && mWorker->isRunning()) {
         mWorker->requestInterruption();
     }
@@ -502,13 +503,41 @@ void DummyClassesWidget::onCancelClicked() {
     }
 }
 
-// The work returns what went wrong, or an empty string. It must not touch widgets. What comes after it
-// runs on the UI thread, but only if nothing went wrong.
-void DummyClassesWidget::runInBackground(const QString& activity, const std::function<QString()>& work, const std::function<void()>& succeeded) {
-    mActivity = activity;
-    mSummary.clear();
-    mProgress.setValue(0);
+void DummyClassesWidget::startTask(Task& task, const QString& activity, bool isCancelable) {
+    mActiveTask = &task;
+    task.result.clear();
+    task.status.setText(activity);
+    task.progress.setValue(0);
+    updateState();
+    task.cancelButton.setEnabled(isCancelable);
+}
 
+void DummyClassesWidget::finishTask(bool succeeded, const QString& result) {
+    mActiveTask->result = result;
+    if (succeeded) {
+        mActiveTask->progress.setValue(100);
+    }
+    else {
+        mActiveTask->progress.reset();
+    }
+    mActiveTask = nullptr;
+    refresh();
+}
+
+// For a part of the work in the background. It throws if the user has canceled, or if the
+// plugin is unloaded.
+Progress DummyClassesWidget::progressBetween(int start, int end, bool isCancelable) {
+    return [this, start, end, isCancelable](int percent) {
+        if (isCancelable && QThread::currentThread()->isInterruptionRequested()) {
+            throw dummygen::Canceled();
+        }
+        emit progressed(start + (end - start) * percent / 100);
+        };
+}
+
+// The work returns what went wrong, or an empty string. It must not touch widgets. What comes after it
+// runs on the UI thread, but only if nothing went wrong, and returns the result to show.
+void DummyClassesWidget::runInBackground(const std::function<QString()>& work, const std::function<QString()>& succeeded) {
     if (mWorker) {
         mWorker->wait();    // It can need a moment after its last signal
     }
@@ -526,27 +555,22 @@ void DummyClassesWidget::runInBackground(const QString& activity, const std::fun
         }));
     mWorker->setStackSize(WORKER_STACK_SIZE);
     connect(mWorker.get(), &QThread::finished, this, [this, error, succeeded]() {
-        mActivity.clear();
-        mProgress.setRange(0, 100);
         if (error->isEmpty()) {
-            mProgress.setValue(100);
-            succeeded();
+            finishTask(true, succeeded());
         }
         else {
-            mSummary = sentence(*error);
-            mProgress.setValue(0);
-            qCWarning(pluginLog).noquote() << mSummary;
+            const QString result = sentence(*error);
+            qCWarning(pluginLog).noquote() << result;
+            finishTask(false, result);
         }
-        refresh();
         });
     mWorker->start();
-    updateState();
 }
 
 // ---------- state ----------
 
 bool DummyClassesWidget::isBusy() const {
-    return !mActivity.isEmpty();
+    return mActiveTask != nullptr;
 }
 
 // Enables what can be used, and says what is missing.
@@ -559,8 +583,8 @@ void DummyClassesWidget::updateState() {
     for (QAbstractButton* button : mSetButtons.buttons()) {
         button->setEnabled(!busy);
     }
-    mCancelButton.setEnabled(busy);
-    mStatus.setText(busy ? mActivity : mSummary);
+    mGenerateTask.cancelButton.setEnabled(false);    // startTask() enables that of the task
+    mUdkTask.cancelButton.setEnabled(false);
     if (busy) {
         mGenerateButton.setEnabled(false);
         mInstallButton.setEnabled(false);
@@ -582,10 +606,10 @@ void DummyClassesWidget::updateState() {
         missing = "Choose an output folder";
     }
     mGenerateButton.setEnabled(missing.isEmpty());
-    mGenerateHint.setText(missing);
+    mGenerateTask.status.setText(missing.isEmpty() ? mGenerateTask.result : missing);
 
     const bool hasGenerated = ClassRecord::load(mOutputEdit.text()).isValid();
     mInstallButton.setEnabled(hasGenerated && mUdkProblem.isEmpty());
-    mInstallHint.setText(hasGenerated ? "" : "Generate classes first");
+    mUdkTask.status.setText(hasGenerated || !mUdkTask.result.isEmpty() ? mUdkTask.result : "Generate classes first");
     mRebuildButton.setEnabled(mUdkProblem.isEmpty() && !UdkFolder(mUdkEdit.text()).compiler().isEmpty());
 }

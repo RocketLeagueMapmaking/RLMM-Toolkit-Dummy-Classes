@@ -25,6 +25,7 @@ add_library(DummyClasses MODULE
     include/GeneratedClasses.hpp
     include/icons.hpp
     include/PluginManifest.hpp
+    include/Progress.hpp
     include/RLMMInterface.hpp
     include/UdkBuild.hpp
     include/UdkFolder.hpp

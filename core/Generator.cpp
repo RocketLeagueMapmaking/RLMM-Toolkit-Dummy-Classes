@@ -6,6 +6,7 @@
 #include "Writer.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <system_error>
 #include <unordered_map>
@@ -23,13 +24,21 @@ const int READING_PERCENT = 40;
 
 class ProgressCounter {
 public:
-    ProgressCounter(const GeneratorProgress& progress, std::size_t packageCount) :
-        mProgress(progress),
-        mPackageCount(int(std::max<std::size_t>(packageCount, 1)))
+    ProgressCounter(const GeneratorProgress& progress, const GeneratorInput& input) :
+        mProgress(progress)
     {
+        for (const Paths* paths : { &input.game, &input.udk, &input.comments }) {
+            for (const std::filesystem::path& path : *paths) {
+                mTotalSize += sizeOf(path);
+            }
+        }
     }
 
-    void packageRead() { report(READING_PERCENT * ++mPackagesRead / mPackageCount); }
+    void packageRead(const std::filesystem::path& path) {
+        mReadSize += sizeOf(path);
+        report(int(READING_PERCENT * mReadSize / mTotalSize));
+    }
+
     void classWritten(std::size_t count, std::size_t total) { report(READING_PERCENT + int((100 - READING_PERCENT) * count / total)); }
 
 private:
@@ -39,16 +48,22 @@ private:
         }
     }
 
+    static std::uint64_t sizeOf(const std::filesystem::path& path) {
+        std::error_code error;
+        const std::uintmax_t size = std::filesystem::file_size(path, error);
+        return error ? 0 : size;
+    }
+
     const GeneratorProgress& mProgress;
-    int mPackageCount;
-    int mPackagesRead = 0;
+    std::uint64_t mTotalSize = 1;    // Not 0, because it is divided by
+    std::uint64_t mReadSize = 0;
 };
 
 std::unique_ptr<World> loadWorld(const Paths& paths, ProgressCounter& progress) {
     std::vector<std::unique_ptr<Package>> packages;
     for (const std::filesystem::path& path : paths) {
         packages.push_back(Package::load(path));
-        progress.packageRead();
+        progress.packageRead(path);
     }
     return std::make_unique<World>(std::move(packages));
 }
@@ -224,7 +239,7 @@ bool isGenerated(std::string_view text) {
 }
 
 GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& progress) {
-    ProgressCounter counter(progress, input.game.size() + input.udk.size() + input.comments.size());
+    ProgressCounter counter(progress, input);
     const std::unique_ptr<World> game = loadWorld(input.game, counter);
     const std::unique_ptr<World> udk = loadWorld(input.udk, counter);
     game->setFallback(udk.get());
