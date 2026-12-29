@@ -35,6 +35,7 @@ private:
 
     const ClassSetInfo& classSet() const;
     void updateClassSet();
+    void updateInstalled();
     void onSaveChecklistClicked();
 
     void onGenerateClicked();

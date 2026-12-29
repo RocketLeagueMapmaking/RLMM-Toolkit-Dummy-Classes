@@ -16,6 +16,7 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
 add_library(DummyClasses MODULE
+    include/ClassRecord.hpp
     include/ClassSets.hpp
     include/DummyClasses.hpp
     include/DummyClassesWidget.hpp
@@ -25,6 +26,7 @@ add_library(DummyClasses MODULE
     include/RLMMInterface.hpp
     include/UdkFolder.hpp
     resources.qrc
+    src/ClassRecord.cpp
     src/ClassSets.cpp
     src/DummyClasses.cpp
     src/DummyClassesWidget.cpp

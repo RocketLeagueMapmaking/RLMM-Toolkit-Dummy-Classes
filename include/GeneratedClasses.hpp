@@ -15,6 +15,6 @@ bool isGenerated(const QString& file);
 
 // Also deletes what an earlier run has left there. Returns what went wrong, or an empty string. Does not
 // touch files that were not generated: if one is in the way, nothing is saved.
-QString save(const dummygen::GeneratorResult& result, const QString& folder);
+QString save(const dummygen::GeneratorResult& result, const QString& set, const QString& folder);
 
 }

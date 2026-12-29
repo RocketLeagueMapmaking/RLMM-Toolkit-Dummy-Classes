@@ -1,10 +1,14 @@
 #include "GeneratedClasses.hpp"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QSet>
+
+#include "ClassRecord.hpp"
+#include "PluginManifest.hpp"
 
 namespace {
 
@@ -25,7 +29,7 @@ bool GeneratedClasses::isGenerated(const QString& path) {
     return file.open(QIODevice::ReadOnly) && dummygen::isGenerated(file.readLine(1000).toStdString());
 }
 
-QString GeneratedClasses::save(const dummygen::GeneratorResult& result, const QString& folder) {
+QString GeneratedClasses::save(const dummygen::GeneratorResult& result, const QString& set, const QString& folder) {
     const QDir dir(folder);
     QSet<QString> names;    // In lower case, like Windows compares them
     for (const dummygen::GeneratedFile& file : result.files) {
@@ -46,14 +50,21 @@ QString GeneratedClasses::save(const dummygen::GeneratorResult& result, const QS
         }
     }
 
+    ClassRecord record;
+    record.set = set;
+    record.version = PluginManifest::VERSION;
+    record.date = QDateTime::currentDateTimeUtc();
+    record.classCount = result.classCount;
     for (const dummygen::GeneratedFile& file : result.files) {
-        const QString path = dir.filePath(relativePath(file));
-        if (!writeFile(path, file.text)) {
-            return "Could not write " + QDir::toNativeSeparators(path);
+        const QString path = relativePath(file);
+        if (!writeFile(dir.filePath(path), file.text)) {
+            return "Could not write " + QDir::toNativeSeparators(dir.filePath(path));
         }
+        const QByteArray content = QByteArray::fromStdString(file.text);
+        record.files.insert(path, { content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex()) });
     }
-    if (!writeFile(dir.filePath(REPORT_FILE), result.report)) {
-        return "Could not write the report";
+    if (!writeFile(dir.filePath(REPORT_FILE), result.report) || !record.save(folder)) {
+        return "Could not write to the output folder";
     }
     return {};
 }

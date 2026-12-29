@@ -122,8 +122,7 @@ void DummyClassesWidget::refresh() {
         mGameStatus.setText((missing.size() == int(packages.size()) ? "Needs the decrypted packages " : "Missing: ") + mMissingPackages);
     }
 
-    mUdkProblem = UdkFolder(mUdkEdit.text()).problem();
-    mUdkStatus.setText(mUdkProblem.isEmpty() ? "UDK found" : mUdkProblem);
+    updateInstalled();
     updateState();
 }
 
@@ -206,10 +205,12 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
         settings().setValue("output", mOutputEdit.text());
         updateState();
         });
+    connect(&mOutputEdit, &QLineEdit::editingFinished, this, &DummyClassesWidget::refresh);
     connect(&mOutputButton, &QPushButton::clicked, this, [this]() {
         const QString folder = QFileDialog::getExistingDirectory(this, "Folder for the generated classes", mOutputEdit.text());
         if (!folder.isEmpty()) {
             mOutputEdit.setText(QDir::toNativeSeparators(folder));
+            refresh();
         }
         });
 
@@ -306,6 +307,33 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
     return box;
 }
 
+// Shows which classes UDK has, and how they compare to the generated ones.
+void DummyClassesWidget::updateInstalled() {
+    const UdkFolder udk(mUdkEdit.text());
+    mUdkProblem = udk.problem();
+    if (!mUdkProblem.isEmpty()) {
+        mUdkStatus.setText(mUdkProblem);
+        return;
+    }
+
+    const InstalledClasses installed = udk.installedClasses();
+    QStringList details;
+    if (installed.changedCount > 0) {
+        details.append(QString("%L1 files were changed since then").arg(installed.changedCount));
+    }
+    const ClassRecord generated = ClassRecord::load(mOutputEdit.text());
+    if (installed.source == InstalledClasses::Source::Plugin && generated.isValid()) {
+        const ClassRecord::Difference difference = generated.differenceTo(installed.record);
+        details.append(difference.isEmpty() ? "Same as in the output folder"
+            : QString("The output folder has %L1 new, %L2 changed and %L3 removed files")
+                .arg(difference.added).arg(difference.changed).arg(difference.removed));
+    }
+    if (!installed.isCompiled) {
+        details.append("UDK was not rebuilt yet");
+    }
+    mUdkStatus.setText("Installed: " + installed.description + (details.isEmpty() ? "" : "\n" + details.join(". ")));
+}
+
 // ---------- work ----------
 
 QGroupBox* DummyClassesWidget::createStatusBox() {
@@ -352,7 +380,7 @@ void DummyClassesWidget::onGenerateClicked() {
             emit progressed(percent);
             return !QThread::currentThread()->isInterruptionRequested();
             });
-        const QString error = GeneratedClasses::save(result, output);
+        const QString error = GeneratedClasses::save(result, set.name, output);
         if (!error.isEmpty()) {
             return error;
         }
