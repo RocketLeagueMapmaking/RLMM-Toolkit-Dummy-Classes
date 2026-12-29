@@ -436,14 +436,14 @@ void DummyClassesWidget::onGenerateClicked() {
         for (std::size_t i = 0; i < result.failures.size() && i < MAX_LOGGED_FAILURES; ++i) {
             qCWarning(pluginLog).noquote() << "Not read:" << QString::fromStdString(result.failures[i]);
         }
-        *summary = QString("Generated %L1 classes (%2). What was left out is in %3").arg(result.classCount).arg(set.name)
+        *summary = QString("Generated %L1 classes (%2)\nRemoved classes shown in %3").arg(result.classCount).arg(set.name)
             .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
         qCInfo(pluginLog).noquote() << *summary;
         if (input->comments.empty()) {
-            *summary += ". They have no comments and icons, because UDK has no older dummy classes to take them from";
+            *summary += "\nNo comments or icons found in older Dummy Classes";
         }
         if (!result.failures.empty()) {
-            *summary += ". Not everything could be read, see File > View Log";
+            *summary += "\nNot everything could be read, see File > View Log";
         }
         return {};
         }, [this, summary]() {
