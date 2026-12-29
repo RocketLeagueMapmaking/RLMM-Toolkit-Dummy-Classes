@@ -13,6 +13,8 @@
 #include <memory>
 
 #include "ClassSets.hpp"
+#include "CorePackages.hpp"
+#include "icons.hpp"
 #include "UdkBuild.hpp"
 #include "UdkFolder.hpp"
 
@@ -30,10 +32,12 @@ signals:
     void progressed(int percent);    // From the worker
 
 private:
-    QGroupBox* createGameBox();
+    QGroupBox* createPackagesBox();
     QGroupBox* createClassesBox();
     QGroupBox* createUdkBox();
     QGroupBox* createStatusBox();
+
+    void updatePackages();
 
     const ClassSetInfo& classSet() const;
     void updateClassSet();
@@ -49,11 +53,13 @@ private:
     void updateState();
     bool isBusy() const;
 
-    // Game
-    QLineEdit mGameEdit;
-    QPushButton mGameButton;
-    QLabel mGameStatus;
-    QString mMissingPackages;
+    // Core UPKs
+    CorePackages mPackages;
+    QLineEdit mPackagesEdit;
+    QPushButton mPackagesButton;
+    QList<IconLabel*> mPackageIcons;     // In the order of the packages
+    QList<QLabel*> mPackageLabels;
+    QLabel mPackagesStatus;
 
     // Classes
     QButtonGroup mSetButtons;    // The IDs are positions in classSets()

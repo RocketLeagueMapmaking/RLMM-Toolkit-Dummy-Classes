@@ -8,9 +8,10 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
 
 ## Use
 
-1. Choose the folder with the game's packages. They have to be decrypted and decompressed, for example with
-   [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool). Needed are `AkAudio`, `Core`, `Engine`,
-   `GFxUI`, `ProjectX` and `TAGame`.
+1. Choose the folder with the six Core UPKs: `AkAudio`, `Core`, `Engine`, `GFxUI`, `ProjectX` and `TAGame`. They have
+   to be decrypted and decompressed already, for example with
+   [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool). The tab shows for each of them if it is
+   ready, still encrypted, still compressed, not readable or missing.
 2. Choose which classes you want:
 
    | | |
@@ -67,6 +68,7 @@ other packages need is written.
   | `Generator` | Puts everything together, and writes the report |
   | `ClassFilter` | The list of classes to leave out |
   | `Package` | Tables of a package: names, imports, exports |
+  | `PackageCheck` | Whether a package is decrypted and decompressed |
   | `Script` | Classes, structs, enums, constants, variables, functions |
   | `World` and `Value` | Several packages together, and default values |
   | `Target` | What UDK has, and what has to be added to it |
@@ -75,6 +77,7 @@ other packages need is written.
 - `src/DummyClassesWidget.cpp` is the tab.
 - `src/ClassSets.cpp` has the sets of classes, and `lists` which classes are in them. `recommended.csv` is the
   `game_classes.csv` of dummygen.
+- `src/CorePackages.cpp` looks for the game's packages, and checks them.
 - `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
   `DefaultEngine.ini`.
 - `src/UdkBuild.cpp` rebuilds UDK, and reads its output.

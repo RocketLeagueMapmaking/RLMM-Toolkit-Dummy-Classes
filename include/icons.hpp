@@ -13,6 +13,8 @@ class IconLabel : public QWidget {
 public:
     explicit IconLabel(const QString& name, QWidget* parent = nullptr);
 
+    void setIcon(const QString& name);
+
 protected:
     void paintEvent(QPaintEvent* event) override;
 

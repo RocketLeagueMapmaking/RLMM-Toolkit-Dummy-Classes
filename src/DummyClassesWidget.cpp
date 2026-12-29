@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLoggingCategory>
 #include <QMessageBox>
@@ -17,7 +18,6 @@
 
 #include "GeneratedClasses.hpp"
 #include "Generator.hpp"
-#include "icons.hpp"
 #include "PluginManifest.hpp"
 
 namespace {
@@ -27,6 +27,7 @@ Q_LOGGING_CATEGORY(pluginLog, PluginManifest::ID)
 
 const int WORKER_STACK_SIZE = 16 * 1024 * 1024;    // The generator follows long chains of classes
 const int MAX_LOGGED_FAILURES = 20;
+const int PACKAGES_PER_ROW = 3;
 
 // Not next to the DLL, because the toolkit deletes that folder when it updates the plugin.
 QSettings settings() {
@@ -60,11 +61,21 @@ std::vector<std::filesystem::path> toPaths(const QStringList& files) {
     return paths;
 }
 
-std::vector<std::filesystem::path> findGamePackages(const QString& folder) {
-    if (folder.isEmpty()) {
-        return std::vector<std::filesystem::path>(dummygen::gamePackages().size());    // Not the current folder
+// The icon and the text for a package
+std::pair<QString, QString> describe(CorePackages::State state) {
+    switch (state) {
+    case CorePackages::State::Ready:
+        return { "shape/check-tick", "ready" };
+    case CorePackages::State::Encrypted:
+        return { "action/lock", "still encrypted" };
+    case CorePackages::State::Compressed:
+        return { "misc/warning", "still compressed" };
+    case CorePackages::State::Damaged:
+        return { "misc/warning", "not readable" };
+    case CorePackages::State::Missing:
+        break;
     }
-    return dummygen::findGamePackages(QFileInfo(folder).filesystemFilePath());
+    return { "action/close", "missing" };
 }
 
 QString sentence(QString text) {
@@ -77,7 +88,7 @@ DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
     QWidget(parent)
 {
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(createGameBox());
+    layout->addWidget(createPackagesBox());
     layout->addWidget(createClassesBox());
     layout->addWidget(createUdkBox());
     layout->addWidget(createStatusBox());
@@ -103,52 +114,65 @@ void DummyClassesWidget::refresh() {
         return;
     }
 
-    if (mGameEdit.text().isEmpty()) {
-        mGameEdit.setText(decryptedPackagesFolder());
-    }
-    const std::vector<std::filesystem::path> packages = findGamePackages(mGameEdit.text());
-    QStringList missing;
-    for (std::size_t i = 0; i < packages.size(); ++i) {
-        if (packages[i].empty()) {
-            missing.append(QString::fromStdString(dummygen::gamePackages()[i]));
-        }
-    }
-    mMissingPackages = missing.join(", ");
-    if (missing.isEmpty()) {
-        mGameStatus.setText("All packages found");
-    }
-    else {
-        mGameStatus.setText((missing.size() == int(packages.size()) ? "Needs the decrypted packages " : "Missing: ") + mMissingPackages);
-    }
-
+    updatePackages();
     updateInstalled();
     updateState();
 }
 
-// ---------- game ----------
+// ---------- Core UPKs ----------
 
-QGroupBox* DummyClassesWidget::createGameBox() {
-    mGameEdit.setPlaceholderText("Folder with decrypted packages, such as the output folder of RLUPKTool");
-    mGameEdit.setText(settings().value("packages").toString());
-    mGameButton.setText("Browse...");
-    connect(&mGameEdit, &QLineEdit::editingFinished, this, [this]() {
-        settings().setValue("packages", mGameEdit.text());
+QGroupBox* DummyClassesWidget::createPackagesBox() {
+    mPackagesEdit.setPlaceholderText("Folder with the decrypted and decompressed packages, such as the output folder of RLUPKTool");
+    mPackagesEdit.setText(settings().value("packages").toString());
+    mPackagesButton.setText("Browse...");
+    connect(&mPackagesEdit, &QLineEdit::editingFinished, this, [this]() {
+        settings().setValue("packages", mPackagesEdit.text());
         refresh();
         });
-    connect(&mGameButton, &QPushButton::clicked, this, [this]() {
-        const QString folder = QFileDialog::getExistingDirectory(this, "Folder with decrypted packages", mGameEdit.text());
+    connect(&mPackagesButton, &QPushButton::clicked, this, [this]() {
+        const QString folder = QFileDialog::getExistingDirectory(this, "Folder with decrypted packages", mPackagesEdit.text());
         if (!folder.isEmpty()) {
-            mGameEdit.setText(QDir::toNativeSeparators(folder));
-            settings().setValue("packages", mGameEdit.text());
+            mPackagesEdit.setText(QDir::toNativeSeparators(folder));
+            settings().setValue("packages", mPackagesEdit.text());
             refresh();
         }
         });
 
-    auto* box = new QGroupBox("Rocket League");
+    auto* packages = new QGridLayout();
+    for (int i = 0; i < int(dummygen::gamePackages().size()); ++i) {
+        auto* icon = new IconLabel(describe(CorePackages::State::Missing).first);
+        auto* label = new QLabel();
+        auto* package = new QHBoxLayout();
+        package->addWidget(icon);
+        package->addWidget(label, 1);
+        packages->addLayout(package, i / PACKAGES_PER_ROW, i % PACKAGES_PER_ROW);
+        packages->setColumnStretch(i % PACKAGES_PER_ROW, 1);
+        mPackageIcons.append(icon);
+        mPackageLabels.append(label);
+    }
+
+    auto* box = new QGroupBox("Core UPKs");
     auto* layout = new QVBoxLayout(box);
-    layout->addLayout(createPathRow("file/folder", "Folder", { &mGameEdit, &mGameButton }));
-    layout->addWidget(&mGameStatus);
+    layout->addLayout(createPathRow("file/folder", "Folder", { &mPackagesEdit, &mPackagesButton }));
+    layout->addLayout(packages);
+    layout->addWidget(&mPackagesStatus);
     return box;
+}
+
+// Shows which of the packages are there, and if they are decrypted and decompressed.
+void DummyClassesWidget::updatePackages() {
+    if (mPackagesEdit.text().isEmpty()) {
+        mPackagesEdit.setText(decryptedPackagesFolder());
+    }
+    mPackages.scan(mPackagesEdit.text());
+    for (int i = 0; i < mPackages.packages().size(); ++i) {
+        const CorePackages::Package& package = mPackages.packages()[i];
+        const auto [icon, text] = describe(package.state);
+        mPackageIcons[i]->setIcon(icon);
+        mPackageLabels[i]->setText(package.name + ": " + text);
+        mPackageLabels[i]->setToolTip(QDir::toNativeSeparators(QString::fromStdWString(package.path.wstring())));
+    }
+    mPackagesStatus.setText(mPackages.summary());
 }
 
 // ---------- classes ----------
@@ -390,7 +414,7 @@ void DummyClassesWidget::onGenerateClicked() {
 
     const UdkFolder udk(mUdkEdit.text());
     auto input = std::make_shared<dummygen::GeneratorInput>();
-    input->game = findGamePackages(mGameEdit.text());
+    input->game = mPackages.paths();
     input->udk = toPaths(udk.scripts());
     input->comments = toPaths(udk.dummyScripts());
     input->generatedBefore = udk.generatedClasses();
@@ -528,7 +552,7 @@ bool DummyClassesWidget::isBusy() const {
 // Enables what can be used, and says what is missing.
 void DummyClassesWidget::updateState() {
     const bool busy = isBusy();
-    for (QWidget* widget : std::initializer_list<QWidget*>{ &mGameEdit, &mGameButton, &mUdkEdit, &mUdkButton,
+    for (QWidget* widget : std::initializer_list<QWidget*>{ &mPackagesEdit, &mPackagesButton, &mUdkEdit, &mUdkButton,
         &mChecklistRow, &mOutputEdit, &mOutputButton }) {
         widget->setEnabled(!busy);
     }
@@ -545,8 +569,8 @@ void DummyClassesWidget::updateState() {
     }
 
     QString missing;
-    if (!mMissingPackages.isEmpty()) {
-        missing = "Choose a folder with the game's decrypted packages";
+    if (!mPackages.isReady()) {
+        missing = "The Core UPKs are not ready yet";
     }
     else if (!mUdkProblem.isEmpty()) {
         missing = "Choose the folder of your UDK first. Its scripts tell which classes are missing";

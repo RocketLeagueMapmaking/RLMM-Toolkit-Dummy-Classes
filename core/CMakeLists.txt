@@ -10,6 +10,8 @@ add_library(DummyGenCore STATIC
     OrderedMap.hpp
     Package.cpp
     Package.hpp
+    PackageCheck.cpp
+    PackageCheck.hpp
     Script.cpp
     Script.hpp
     Target.cpp
