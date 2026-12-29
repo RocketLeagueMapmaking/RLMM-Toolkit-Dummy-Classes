@@ -89,8 +89,8 @@ DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
 {
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(createPackagesBox());
-    layout->addWidget(createClassesBox());
     layout->addWidget(createUdkBox());
+    layout->addWidget(createClassesBox());
     layout->addWidget(createStatusBox());
     layout->addStretch();
 

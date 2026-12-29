@@ -12,7 +12,8 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
    to be decrypted and decompressed already, for example with
    [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool). The tab shows for each of them if it is
    ready, still encrypted, still compressed, not readable or missing.
-2. Choose which classes you want:
+2. Choose the folder of your UDK. Its compiled scripts tell which classes it lacks.
+3. Choose which classes you want:
 
    | | |
    |---|---|
@@ -22,11 +23,10 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
    | **Custom** | Your own checklist, a `.csv` file. **New** saves the set of Recommended, for you to edit. Any mark in the column `Extraneous` leaves out the class in the column `Class` |
 
    Classes that others are based on are always written, because UDK cannot compile the others without them.
-3. Choose an output folder and the folder of your UDK, and press **Generate**. UDK's compiled scripts tell which
-   classes it lacks. This does not change anything in UDK.
-4. Close UDK, and press **Install**. This copies the classes to UDK's `Development\Src`, and adds `AKAudio`, `ProjectX`
+4. Choose an output folder, and press **Generate**. This does not change anything in UDK.
+5. Close UDK, and press **Install**. This copies the classes to UDK's `Development\Src`, and adds `AKAudio`, `ProjectX`
    and `TAGame` to `EditPackages` in `DefaultEngine.ini`.
-5. Press **Rebuild UDK**. This compiles all of its scripts, with `UDK.com make -full -auto`. The log
+6. Press **Rebuild UDK**. This compiles all of its scripts, with `UDK.com make -full -auto`. The log
    (**File > View Log**) has the errors and warnings. Two warnings are normal if UDK had RL-Dummy-Classes before:
    `SilhouetteComponent` and `StaticEmitterCollectionActor` are from those.
 
