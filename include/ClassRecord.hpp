@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QMap>
 #include <QString>
+#include <QStringList>
 
 // What the plugin has generated. It is saved as DummyClasses.json next to the packages' folders, and comes
 // along when the classes are installed. This is how the plugin knows what UDK has.
@@ -38,4 +39,8 @@ struct ClassRecord {
     QDateTime date;
     int classCount = 0;
     QMap<QString, File> files;    // By path, such as TAGame/Classes/Goal_TA.uc
+
+    // Only of installed classes: all that were ever added to packages that UDK has itself, such as
+    // engine.akevent. UDK's compiled scripts can still have them after they were deleted.
+    QStringList addedToUdk;
 };

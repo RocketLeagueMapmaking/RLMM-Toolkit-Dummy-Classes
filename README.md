@@ -23,6 +23,8 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
    Classes that others are based on are always written, because UDK cannot compile the others without them.
 3. Choose an output folder and the folder of your UDK, and press **Generate**. UDK's compiled scripts tell which
    classes it lacks. This does not change anything in UDK.
+4. Close UDK, and press **Install**. This copies the classes to UDK's `Development\Src`, and adds `AKAudio`, `ProjectX`
+   and `TAGame` to `EditPackages` in `DefaultEngine.ini`.
 
 The tab also shows which classes UDK has:
 
@@ -31,6 +33,15 @@ The tab also shows which classes UDK has:
 | Made by this plugin | From `DummyClasses.json`, which is saved with the classes. It has the set, the version of the plugin, the date, and the hash of each file, so the plugin can tell what was changed since then, and what the output folder has in addition |
 | RL-Dummy-Classes | It has no version numbers, so the plugin looks for classes that were new at some point, and shows the month |
 | [dummygen](https://github.com/spencerarrasmith/dummygen) | From the first line of the files |
+
+**Install** never replaces a file of UDK itself. Hand-made classes, those of the Python version and files that you have
+changed are moved to a new folder in `Development\DummyClassesBackup`, together with the old `DefaultEngine.ini`. Classes
+of your own that you have added to `TAGame` afterwards stay where they are.
+
+Comments and the icons in the editor come from older dummy classes, because the game's packages have neither. The plugin
+takes them from UDK's compiled scripts, or from the backup if there is one. Without them, objects such as boost pads
+cannot be seen in the editor, so start with a UDK that was compiled with RL-Dummy-Classes. Do not run UDK_RL_Setup again
+afterwards, because it puts the old classes back.
 
 `report.txt` in the output folder names everything that was left out, and why. If something could not be read, that is
 in there as well. It usually means that an update of the game has changed the format of its packages.
@@ -61,7 +72,8 @@ other packages need is written.
 - `src/DummyClassesWidget.cpp` is the tab.
 - `src/ClassSets.cpp` has the sets of classes, and `lists` which classes are in them. `extended.csv` is the
   `game_classes.csv` of dummygen.
-- `src/UdkFolder.cpp` knows where UDK has what.
+- `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
+  `DefaultEngine.ini`.
 - `src/GeneratedClasses.cpp` saves the generated classes, and `src/ClassRecord.cpp` what is known about them.
 - `include/PluginManifest.hpp` has the plugin's name, author and so on. The build takes the version from the
   release's tag.

@@ -24,6 +24,10 @@ struct InstalledClasses {
     ClassRecord record;        // Only from the plugin
     int changedCount = 0;      // Files that were edited or deleted after the plugin has installed them
     bool isCompiled = true;    // Whether UDK was rebuilt since then
+    bool isInIni = true;       // Whether DefaultEngine.ini has the packages
+
+    // Whether installing others needs a backup of these
+    bool isWorthKeeping() const { return changedCount > 0 || source == Source::HandMade || source == Source::Python; }
 };
 
 // A UDK installation: the folder that has Binaries, Development and UDKGame in it.
@@ -37,17 +41,33 @@ public:
     // The compiled scripts, without those of dummy classes
     QStringList scripts() const;
 
-    // The compiled scripts of dummy classes, which can have comments and icons
+    // The compiled scripts of dummy classes, to take comments and icons from. Hand-made ones have the most,
+    // so those are taken from the backup if they were replaced
     QStringList dummyScripts() const;
 
-    // Generated classes in packages that UDK has itself, such as engine.akevent
+    // Generated classes in packages that UDK has itself, such as engine.akevent. Also earlier ones, because
+    // the compiled scripts can still have them
     std::unordered_set<std::string> generatedClasses() const;
 
     // Looks at Development\Src
     InstalledClasses installedClasses() const;
 
+    // Replaces the dummy classes with those in the output folder, and adds their packages to
+    // DefaultEngine.ini. Returns what went wrong, or an empty string.
+    //
+    // Hand-made and edited classes are kept in a new folder in Development\DummyClassesBackup, which
+    // backupPath() returns afterwards. It is empty if there was nothing to keep.
+    QString install(const QString& folder);
+    QString backupPath() const { return mBackup; }
+
 private:
     QFileInfoList dummySources() const;
+    bool isInIni() const;
+
+    QString removeInstalled(const InstalledClasses& installed);
+    QString updateIni();
+    bool backUp(const QString& path, bool move = false);
 
     QDir mDir;
+    QString mBackup;
 };

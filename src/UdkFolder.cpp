@@ -2,9 +2,11 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 
 #include <algorithm>
 
+#include "EngineIni.hpp"
 #include "GeneratedClasses.hpp"
 #include "Generator.hpp"
 
@@ -12,6 +14,8 @@ namespace {
 
 const char* const SCRIPTS = "UDKGame/Script";
 const char* const SOURCES = "Development/Src";
+const char* const BACKUPS = "Development/DummyClassesBackup";
+const char* const INI = "UDKGame/Config/DefaultEngine.ini";
 
 // Those that the game has in common with UDK. Dummies are only added to these, not to UDK's other packages
 const QStringList UDK_PACKAGES = { "Core", "Engine", "GFxUI" };
@@ -47,6 +51,20 @@ bool contains(const QString& path, const char* text) {
 
 QString shortDate(const QDateTime& date) {
     return date.toLocalTime().toString("yyyy-MM-dd");
+}
+
+// The clock is that of the record, which is written last. Whatever is newer was edited afterwards
+bool isChanged(const QFileInfo& file, const ClassRecord::File& recorded, const QDateTime& recordTime) {
+    return !file.exists() || file.size() != recorded.size || file.lastModified() > recordTime.addSecs(CLOCK_TOLERANCE_SECONDS);
+}
+
+bool writeFile(const QString& path, const QByteArray& content) {
+    QSaveFile file(path);
+    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(content) == content.size() && file.commit();
+}
+
+QString couldNot(const QString& what, const QString& path) {
+    return QString("Could not %1 %2").arg(what, QDir::toNativeSeparators(path));
 }
 
 bool isDummyPackage(const QString& name) {
@@ -88,10 +106,18 @@ QStringList UdkFolder::scripts() const {
 }
 
 QStringList UdkFolder::dummyScripts() const {
+    QString folder = SCRIPTS;
+    for (const QFileInfo& backup : QDir(mDir.filePath(BACKUPS)).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed)) {
+        if (QFile::exists(backup.filePath() + "/" + SCRIPTS + "/TAGame.u")) {
+            folder = backup.filePath() + "/" + SCRIPTS;
+            break;
+        }
+    }
+
     QStringList paths;
     // What comes later replaces the comments of the others
     for (const char* const name : { "TAGame.u", "ProjectX.u", "AkAudio.u" }) {
-        const QString path = mDir.filePath(QString(SCRIPTS) + "/" + name);
+        const QString path = mDir.filePath(folder + "/" + name);
         if (QFile::exists(path)) {
             paths.append(path);
         }
@@ -101,6 +127,9 @@ QStringList UdkFolder::dummyScripts() const {
 
 std::unordered_set<std::string> UdkFolder::generatedClasses() const {
     std::unordered_set<std::string> classes;
+    for (const QString& name : ClassRecord::load(mDir.filePath(SOURCES)).addedToUdk) {
+        classes.insert(name.toStdString());
+    }
     for (const QString& package : UDK_PACKAGES) {
         const QDir folder(mDir.filePath(QString(SOURCES) + "/" + package + "/Classes"));
         for (const QFileInfo& file : folder.entryInfoList({ "*.uc" }, QDir::Files)) {
@@ -133,16 +162,15 @@ InstalledClasses UdkFolder::installedClasses() const {
         return a.lastModified() < b.lastModified();
         });
     const QFileInfo script(mDir.filePath(QString(SCRIPTS) + "/TAGame.u"));
+    installed.isInIni = isInIni();
     installed.isCompiled = script.exists() && script.lastModified() >= latest.lastModified();
 
-    // The record is written last, so whatever is newer was edited afterwards
     const QDir sources(mDir.filePath(SOURCES));
     const ClassRecord record = ClassRecord::load(sources.path());
     if (record.isValid()) {
-        const QDateTime end = QFileInfo(sources.filePath(ClassRecord::FILE_NAME)).lastModified().addSecs(CLOCK_TOLERANCE_SECONDS);
+        const QDateTime time = QFileInfo(sources.filePath(ClassRecord::FILE_NAME)).lastModified();
         for (auto entry = record.files.begin(); entry != record.files.end(); ++entry) {
-            const QFileInfo file(sources.filePath(entry.key()));
-            installed.changedCount += !file.exists() || file.size() != entry->size || file.lastModified() > end ? 1 : 0;
+            installed.changedCount += isChanged(QFileInfo(sources.filePath(entry.key())), *entry, time) ? 1 : 0;
         }
         // Otherwise, something else has replaced them, such as UDK_RL_Setup
         if (installed.changedCount <= record.files.size() / 2) {
@@ -176,4 +204,148 @@ InstalledClasses UdkFolder::installedClasses() const {
         }
     }
     return installed;
+}
+
+// ---------- installing ----------
+
+QString UdkFolder::install(const QString& folder) {
+    ClassRecord record = ClassRecord::load(folder);
+    if (!record.isValid()) {
+        return "There are no generated classes in the output folder";
+    }
+    // Read everything first, so that nothing is replaced if the output folder is not complete
+    QMap<QString, QByteArray> contents;
+    for (auto entry = record.files.begin(); entry != record.files.end(); ++entry) {
+        QFile file(QDir(folder).filePath(entry.key()));
+        if (!file.open(QIODevice::ReadOnly)) {
+            return "The output folder is not complete, generate the classes again. " + couldNot("read", file.fileName());
+        }
+        contents.insert(entry.key(), file.readAll());
+
+        // UDK's own files are never replaced. This only happens if its scripts are older than their sources
+        const QString path = mDir.filePath(QString(SOURCES) + "/" + entry.key());
+        if (UDK_PACKAGES.contains(entry.key().section('/', 0, 0)) && QFile::exists(path) && !GeneratedClasses::isGenerated(path)) {
+            return QString("UDK has %1 already, but its compiled scripts do not. Rebuild UDK, and generate the classes again")
+                .arg(QDir::toNativeSeparators(entry.key()));
+        }
+    }
+
+    mBackup.clear();
+    std::unordered_set<std::string> added = generatedClasses();
+    QString error = removeInstalled(installedClasses());
+    if (!error.isEmpty()) {
+        return error;
+    }
+
+    const QDir sources(mDir.filePath(SOURCES));
+    for (auto content = contents.begin(); content != contents.end(); ++content) {
+        const QString path = sources.filePath(content.key());
+        if (QFile::exists(path) && !backUp(path)) {
+            return couldNot("copy", path);
+        }
+        if (!writeFile(path, *content)) {
+            return couldNot("write", path);
+        }
+    }
+
+    const std::unordered_set<std::string> current = generatedClasses();
+    added.insert(current.begin(), current.end());
+    record.addedToUdk.clear();
+    for (const std::string& name : added) {
+        record.addedToUdk.append(QString::fromStdString(name));
+    }
+    record.addedToUdk.sort();
+    if (!record.save(sources.path())) {
+        return couldNot("write", sources.filePath(ClassRecord::FILE_NAME));
+    }
+    return updateIni();
+}
+
+QString UdkFolder::removeInstalled(const InstalledClasses& installed) {
+    const QDir sources(mDir.filePath(SOURCES));
+    if (installed.source == InstalledClasses::Source::Plugin) {
+        // Other files in these folders are from the user, because the plugin has emptied them before
+        const QDateTime time = QFileInfo(sources.filePath(ClassRecord::FILE_NAME)).lastModified();
+        for (auto entry = installed.record.files.begin(); entry != installed.record.files.end(); ++entry) {
+            const QString path = sources.filePath(entry.key());
+            if (!QFile::exists(path)) {
+                continue;
+            }
+            if (isChanged(QFileInfo(path), *entry, time) && !backUp(path)) {
+                return couldNot("copy", path);
+            }
+            if (!QFile::remove(path)) {
+                return couldNot("delete", path);
+            }
+        }
+        return {};
+    }
+
+    // Before anything is moved, because these cannot be restored without rebuilding UDK
+    if (installed.source == InstalledClasses::Source::HandMade) {
+        for (const std::string& package : dummygen::dummyPackages()) {
+            const QString path = mDir.filePath(QString(SCRIPTS) + "/" + QString::fromStdString(package) + ".u");
+            if (QFile::exists(path) && !backUp(path)) {
+                return couldNot("copy", path);
+            }
+        }
+    }
+    for (const std::string& package : dummygen::dummyPackages()) {
+        const QString path = sources.filePath(QString::fromStdString(package));
+        if (QFile::exists(path) && !backUp(path, true)) {
+            return couldNot("move", path) + ". Is one of its files open?";
+        }
+    }
+    for (const QString& package : UDK_PACKAGES) {
+        for (const QFileInfo& file : QDir(sources.filePath(package + "/Classes")).entryInfoList({ "*.uc" }, QDir::Files)) {
+            if (GeneratedClasses::isGenerated(file.filePath()) && !backUp(file.filePath(), true)) {
+                return couldNot("move", file.filePath());
+            }
+        }
+    }
+    return {};
+}
+
+// Copies or moves a file, or moves a folder. The backup has the same folders as UDK.
+bool UdkFolder::backUp(const QString& path, bool move) {
+    if (mBackup.isEmpty()) {
+        const QString name = QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss");
+        mBackup = mDir.filePath(QString(BACKUPS) + "/" + name);
+        for (int i = 2; QFile::exists(mBackup); ++i) {
+            mBackup = mDir.filePath(QString("%1/%2 (%3)").arg(BACKUPS, name).arg(i));
+        }
+    }
+    const QString copy = QDir(mBackup).filePath(mDir.relativeFilePath(path));
+    if (!QDir().mkpath(QFileInfo(copy).path())) {
+        return false;
+    }
+    return move ? QDir().rename(path, copy) : QFile::copy(path, copy);
+}
+
+// ---------- DefaultEngine.ini ----------
+
+bool UdkFolder::isInIni() const {
+    QFile file(mDir.filePath(INI));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QByteArray ini = file.readAll();
+    return EngineIni::withDummyPackages(ini) == ini;
+}
+
+QString UdkFolder::updateIni() {
+    QFile file(mDir.filePath(INI));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return couldNot("read", file.fileName());
+    }
+    const QByteArray before = file.readAll();
+    file.close();
+    const QByteArray after = EngineIni::withDummyPackages(before);
+    if (after == before) {
+        return {};
+    }
+    if (!backUp(file.fileName())) {
+        return couldNot("copy", file.fileName());
+    }
+    return writeFile(file.fileName(), after) ? QString() : couldNot("write", file.fileName()) + ". Is it read-only?";
 }

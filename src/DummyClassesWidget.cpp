@@ -19,7 +19,6 @@
 #include "Generator.hpp"
 #include "icons.hpp"
 #include "PluginManifest.hpp"
-#include "UdkFolder.hpp"
 
 namespace {
 
@@ -300,10 +299,19 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
         }
         });
 
+    mInstallButton.setText("Install");
+    mInstallButton.setIcon(toolkitIcon("action/download"));
+    mInstallButton.setToolTip("Replaces UDK's dummy classes with the generated ones, and adds their packages to DefaultEngine.ini");
+    connect(&mInstallButton, &QPushButton::clicked, this, &DummyClassesWidget::onInstallClicked);
+    auto* work = new QHBoxLayout();
+    work->addWidget(&mInstallButton);
+    work->addWidget(&mInstallHint, 1);
+
     auto* box = new QGroupBox("UDK");
     auto* layout = new QVBoxLayout(box);
     layout->addLayout(createPathRow("file/folder", "Folder", { &mUdkEdit, &mUdkButton }));
     layout->addWidget(&mUdkStatus);
+    layout->addLayout(work);
     return box;
 }
 
@@ -311,27 +319,31 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
 void DummyClassesWidget::updateInstalled() {
     const UdkFolder udk(mUdkEdit.text());
     mUdkProblem = udk.problem();
+    mInstalled = {};
     if (!mUdkProblem.isEmpty()) {
         mUdkStatus.setText(mUdkProblem);
         return;
     }
 
-    const InstalledClasses installed = udk.installedClasses();
+    mInstalled = udk.installedClasses();
     QStringList details;
-    if (installed.changedCount > 0) {
-        details.append(QString("%L1 files were changed since then").arg(installed.changedCount));
+    if (mInstalled.changedCount > 0) {
+        details.append(QString("Files that were changed since then: %L1").arg(mInstalled.changedCount));
     }
     const ClassRecord generated = ClassRecord::load(mOutputEdit.text());
-    if (installed.source == InstalledClasses::Source::Plugin && generated.isValid()) {
-        const ClassRecord::Difference difference = generated.differenceTo(installed.record);
+    if (mInstalled.source == InstalledClasses::Source::Plugin && generated.isValid()) {
+        const ClassRecord::Difference difference = generated.differenceTo(mInstalled.record);
         details.append(difference.isEmpty() ? "Same as in the output folder"
             : QString("The output folder has %L1 new, %L2 changed and %L3 removed files")
                 .arg(difference.added).arg(difference.changed).arg(difference.removed));
     }
-    if (!installed.isCompiled) {
+    if (!mInstalled.isInIni) {
+        details.append("Their packages are not in DefaultEngine.ini");
+    }
+    if (!mInstalled.isCompiled) {
         details.append("UDK was not rebuilt yet");
     }
-    mUdkStatus.setText("Installed: " + installed.description + (details.isEmpty() ? "" : "\n" + details.join(". ")));
+    mUdkStatus.setText("Installed: " + mInstalled.description + (details.isEmpty() ? "" : "\n" + details.join(". ")));
 }
 
 // ---------- work ----------
@@ -390,12 +402,48 @@ void DummyClassesWidget::onGenerateClicked() {
         *summary = QString("Generated %L1 classes (%2). What was left out is in %3").arg(result.classCount).arg(set.name)
             .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
         qCInfo(pluginLog).noquote() << *summary;
+        if (input->comments.empty()) {
+            *summary += ". They have no comments and icons, because UDK has no older dummy classes to take them from";
+        }
         if (!result.failures.empty()) {
             *summary += ". Not everything could be read, see File > View Log";
         }
         return {};
         }, [this, summary]() {
             mSummary = *summary;
+            });
+}
+
+void DummyClassesWidget::onInstallClicked() {
+    refresh();
+    if (!mInstallButton.isEnabled()) {
+        return;
+    }
+    if (mInstalled.isWorthKeeping()) {
+        QMessageBox question(QMessageBox::Question, "Install", "Replace the classes that UDK has?", QMessageBox::Cancel, this);
+        question.setInformativeText(mInstalled.description + (mInstalled.changedCount > 0 ? ".\n\nThe files that you have changed" : ".\n\nThey")
+            + " are kept in Development\\DummyClassesBackup. Close UDK first.");
+        const QPushButton* install = question.addButton("Install", QMessageBox::AcceptRole);
+        question.exec();
+        if (question.clickedButton() != install) {
+            return;
+        }
+    }
+
+    const QString output = mOutputEdit.text();
+    auto udk = std::make_shared<UdkFolder>(mUdkEdit.text());
+    mProgress.setRange(0, 0);    // It does not take long enough to count
+    runInBackground("Installing...", [udk, output]() {
+        const QString error = udk->install(output);
+        const QString backup = udk->backupPath().isEmpty() ? "" : ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
+        return error.isEmpty() ? QString() : error + backup;
+        }, [this, udk]() {
+            updateInstalled();
+            mSummary = "Installed " + mInstalled.description;
+            if (!udk->backupPath().isEmpty()) {
+                mSummary += ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
+            }
+            qCInfo(pluginLog).noquote() << mSummary;
             });
 }
 
@@ -424,7 +472,9 @@ void DummyClassesWidget::runInBackground(const QString& activity, const std::fun
     mWorker->setStackSize(WORKER_STACK_SIZE);
     connect(mWorker.get(), &QThread::finished, this, [this, error, succeeded]() {
         mActivity.clear();
+        mProgress.setRange(0, 100);
         if (error->isEmpty()) {
+            mProgress.setValue(100);
             succeeded();
         }
         else {
@@ -458,6 +508,7 @@ void DummyClassesWidget::updateState() {
     mStatus.setText(busy ? mActivity : mSummary);
     if (busy) {
         mGenerateButton.setEnabled(false);
+        mInstallButton.setEnabled(false);
         return;
     }
 
@@ -476,4 +527,8 @@ void DummyClassesWidget::updateState() {
     }
     mGenerateButton.setEnabled(missing.isEmpty());
     mGenerateHint.setText(missing);
+
+    const bool hasGenerated = ClassRecord::load(mOutputEdit.text()).isValid();
+    mInstallButton.setEnabled(hasGenerated && mUdkProblem.isEmpty());
+    mInstallHint.setText(hasGenerated ? "" : "Generate classes first");
 }

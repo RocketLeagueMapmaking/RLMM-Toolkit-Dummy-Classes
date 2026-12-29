@@ -18,6 +18,7 @@ ClassRecord ClassRecord::load(const QString& folder) {
     record.version = json.value("version").toString();
     record.date = QDateTime::fromString(json.value("date").toString(), Qt::ISODate);
     record.classCount = json.value("classCount").toInt();
+    record.addedToUdk = json.value("addedToUdk").toVariant().toStringList();
     const QJsonObject files = json.value("files").toObject();
     for (auto entry = files.begin(); entry != files.end(); ++entry) {
         const QJsonArray values = entry.value().toArray();
@@ -36,6 +37,7 @@ bool ClassRecord::save(const QString& folder) const {
         { "version", version },
         { "date", date.toUTC().toString(Qt::ISODate) },
         { "classCount", classCount },
+        { "addedToUdk", QJsonArray::fromStringList(addedToUdk) },
         { "files", entries },
     };
     QSaveFile file(QDir(folder).filePath(FILE_NAME));

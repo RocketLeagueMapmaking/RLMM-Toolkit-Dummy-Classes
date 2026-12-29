@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "ClassSets.hpp"
+#include "UdkFolder.hpp"
 
 // The content of the plugin's tab: choose which classes to generate, and generate them in the background.
 class DummyClassesWidget : public QWidget {
@@ -39,6 +40,7 @@ private:
     void onSaveChecklistClicked();
 
     void onGenerateClicked();
+    void onInstallClicked();
     void runInBackground(const QString& activity, const std::function<QString()>& work, const std::function<void()>& succeeded);
 
     void updateState();
@@ -68,6 +70,9 @@ private:
     QPushButton mUdkButton;
     QLabel mUdkStatus;
     QString mUdkProblem;
+    InstalledClasses mInstalled;
+    QPushButton mInstallButton;
+    QLabel mInstallHint;
 
     // Work in the background
     QProgressBar mProgress;

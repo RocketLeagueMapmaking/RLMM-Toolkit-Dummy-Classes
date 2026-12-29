@@ -20,6 +20,7 @@ add_library(DummyClasses MODULE
     include/ClassSets.hpp
     include/DummyClasses.hpp
     include/DummyClassesWidget.hpp
+    include/EngineIni.hpp
     include/GeneratedClasses.hpp
     include/icons.hpp
     include/PluginManifest.hpp
@@ -30,6 +31,7 @@ add_library(DummyClasses MODULE
     src/ClassSets.cpp
     src/DummyClasses.cpp
     src/DummyClassesWidget.cpp
+    src/EngineIni.cpp
     src/GeneratedClasses.cpp
     src/icons.cpp
     src/UdkFolder.cpp
