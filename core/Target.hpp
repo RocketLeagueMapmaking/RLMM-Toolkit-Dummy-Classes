@@ -38,6 +38,7 @@ public:
     const std::vector<std::string>& untangled() const { return mUntangled; }              // What untangle() did
     const OrderedMap<std::string>& unreadable() const { return mUnreadable; }             // Needed, but cannot be written
     std::vector<std::pair<std::string, std::string>> orphans() const;                     // Written classes without their parent
+    std::vector<std::pair<std::string, std::string>> lostParents();                       // Written classes whose parent cannot be read
     std::vector<std::vector<std::string>> circles();                                      // Classes that need each other to compile
 
     bool isMoved(const Field& field) const { return mMoved.contains(field.object->key); }

@@ -250,6 +250,17 @@ std::vector<std::pair<std::string, std::string>> Target::orphans() const {
     return found;
 }
 
+// Paths. What a parent class has is neither known in UDK nor in the game then.
+std::vector<std::pair<std::string, std::string>> Target::lostParents() {
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const auto& [key, c] : mWritten) {
+        if (c->super && !field(c->super)) {
+            found.emplace_back(c->object->path, c->super->path);
+        }
+    }
+    return found;
+}
+
 // ---------- questions of the writer ----------
 
 bool Target::isFiltered(const std::string& name) const {

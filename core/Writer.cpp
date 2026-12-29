@@ -188,6 +188,23 @@ std::string withoutSlashes(const std::string& text) {
     return out;
 }
 
+// UDK's compiler takes a declaration that is commented out for the comment of the next variable. If the
+// older dummies were generated, that is something like: var Car_TA Car;   Car_TA is filtered out
+bool isLeftOut(const std::string& text) {
+    for (std::size_t end = text.find(";  "); end != std::string::npos; end = text.find(";  ", end + 1)) {
+        std::size_t start = text.find_first_not_of(' ', end + 1);
+        if (start == std::string::npos) {
+            return false;
+        }
+        const std::string_view reason = std::string_view(text).substr(start);
+        const std::string_view rest = reason.substr(std::min(reason.find(' '), reason.size()));
+        if (startsWith(reason, "only for C++") || startsWith(rest, " is filtered out") || startsWith(rest, " is missing") || startsWith(rest, " has it")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Native pointers and containers, which scripts cannot use. Those in structs stay, because a struct could
 // end up empty.
 bool isForCpp(const Property& property) {
@@ -442,7 +459,7 @@ std::string Writer::comment(const Field& field, const std::string& indent) const
             text = withoutSlashes(replaced(trimmed(value), "*/", "* /"));
         }
     }
-    if (text.empty()) {
+    if (text.empty() || isLeftOut(text)) {
         return {};
     }
     // UDK overlooks the end of a comment behind // in the same line

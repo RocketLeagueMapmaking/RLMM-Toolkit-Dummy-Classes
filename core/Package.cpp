@@ -196,15 +196,15 @@ void Package::readExports(Reader& reader, std::int32_t count) {
 
 void Package::setPath(Object& object) {
     int depth = 0;
-    const Object* last = &object;
     for (const Object* o = &object; o; o = o->outer()) {
         object.path = object.path.empty() ? o->name : o->name + "." + object.path;
-        last = o;
         if (++depth > MAX_DEPTH) {
             throw PackageError(object.name + " is inside of itself");
         }
     }
-    if (!last->isImport()) {
+    // Not decided by the outermost object: Rocket League's TAGame has an export for the package Engine, and
+    // its imports from Engine are inside of that
+    if (!object.isImport()) {
         object.path = mTitle + "." + object.path;
     }
     object.key = lower(object.path);

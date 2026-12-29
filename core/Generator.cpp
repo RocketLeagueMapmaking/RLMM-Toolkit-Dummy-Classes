@@ -315,6 +315,9 @@ GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& p
     for (const auto& [path, error] : target.unreadable()) {
         problems[path] = error;
     }
+    for (const auto& [path, parent] : target.lostParents()) {
+        problems[path] = "its parent class " + parent + " could not be found, so its functions and default values are not reliable";
+    }
     for (const auto& [path, error] : problems) {
         result.failures.push_back(path + ": " + error);
     }
