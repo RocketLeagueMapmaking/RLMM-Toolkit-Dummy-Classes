@@ -70,11 +70,11 @@ std::pair<QString, QString> describe(CorePackages::State state) {
     case CorePackages::State::Ready:
         return { "shape/check-tick", "ready" };
     case CorePackages::State::Encrypted:
-        return { "action/lock", "still encrypted" };
+        return { "action/lock", "encrypted" };
     case CorePackages::State::Compressed:
-        return { "misc/warning", "still compressed" };
+        return { "misc/warning", "compressed" };
     case CorePackages::State::Damaged:
-        return { "misc/warning", "not readable" };
+        return { "misc/warning", "invalid" };
     case CorePackages::State::Missing:
         break;
     }
@@ -130,7 +130,7 @@ void DummyClassesWidget::refresh() {
 // ---------- Core UPKs ----------
 
 QGroupBox* DummyClassesWidget::createPackagesBox() {
-    mPackagesEdit.setPlaceholderText("Folder with the decrypted and decompressed packages, such as the output folder of RLUPKTool");
+    mPackagesEdit.setPlaceholderText("Folder containing the decrypted and decompressed Core UPKs");
     mPackagesEdit.setText(settings().value("packages").toString());
     mPackagesButton.setText("Browse...");
     connect(&mPackagesEdit, &QLineEdit::editingFinished, this, [this]() {
@@ -138,7 +138,7 @@ QGroupBox* DummyClassesWidget::createPackagesBox() {
         refresh();
         });
     connect(&mPackagesButton, &QPushButton::clicked, this, [this]() {
-        const QString folder = QFileDialog::getExistingDirectory(this, "Folder with decrypted packages", mPackagesEdit.text());
+        const QString folder = QFileDialog::getExistingDirectory(this, "Select Core UPK Folder", mPackagesEdit.text());
         if (!folder.isEmpty()) {
             mPackagesEdit.setText(QDir::toNativeSeparators(folder));
             settings().setValue("packages", mPackagesEdit.text());
@@ -207,7 +207,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
         sets->addWidget(button);
     }
 
-    mChecklistEdit.setPlaceholderText("Checklist, a .csv file with the columns Extraneous and Class");
+    mChecklistEdit.setPlaceholderText("CSV checklist with the columns Extraneous and Class");
     mChecklistEdit.setText(settings().value("checklist").toString());
     mChecklistButton.setText("Browse...");
     mSaveChecklistButton.setText("New...");
@@ -218,7 +218,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
         updateState();
         });
     connect(&mChecklistButton, &QPushButton::clicked, this, [this]() {
-        const QString path = QFileDialog::getOpenFileName(this, "Checklist", mChecklistEdit.text(), "Checklists (*.csv);;All files (*)");
+        const QString path = QFileDialog::getOpenFileName(this, "Select Checklist", mChecklistEdit.text(), "CSV files (*.csv);;All files (*)");
         if (!path.isEmpty()) {
             mChecklistEdit.setText(QDir::toNativeSeparators(path));
             settings().setValue("checklist", mChecklistEdit.text());
@@ -229,7 +229,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
     connect(&mSaveChecklistButton, &QPushButton::clicked, this, &DummyClassesWidget::onSaveChecklistClicked);
     mChecklistRow.setLayout(createPathRow("file/file-text", "Checklist", { &mChecklistEdit, &mChecklistButton, &mSaveChecklistButton }));
 
-    mOutputEdit.setPlaceholderText("Where to save the generated classes");
+    mOutputEdit.setPlaceholderText("Output folder for the generated classes");
     mOutputEdit.setText(settings().value("output").toString());
     mOutputButton.setText("Browse...");
     connect(&mOutputEdit, &QLineEdit::textChanged, this, [this]() {
@@ -238,7 +238,7 @@ QGroupBox* DummyClassesWidget::createClassesBox() {
         });
     connect(&mOutputEdit, &QLineEdit::editingFinished, this, &DummyClassesWidget::refresh);
     connect(&mOutputButton, &QPushButton::clicked, this, [this]() {
-        const QString folder = QFileDialog::getExistingDirectory(this, "Folder for the generated classes", mOutputEdit.text());
+        const QString folder = QFileDialog::getExistingDirectory(this, "Select Output Folder", mOutputEdit.text());
         if (!folder.isEmpty()) {
             mOutputEdit.setText(QDir::toNativeSeparators(folder));
             refresh();
@@ -278,7 +278,7 @@ void DummyClassesWidget::updateClassSet() {
     mChecklistProblem.clear();
     QString count;
     if (isCustom && mChecklistEdit.text().isEmpty()) {
-        mChecklistProblem = "Choose a checklist, or press New to make one";
+        mChecklistProblem = "Select or create a checklist";
     }
     else {
         try {
@@ -289,21 +289,21 @@ void DummyClassesWidget::updateClassSet() {
             }
         }
         catch (const std::exception& e) {
-            mChecklistProblem = "The checklist cannot be used: " + QString::fromUtf8(e.what());
+            mChecklistProblem = "Invalid checklist: " + QString::fromUtf8(e.what());
         }
     }
     mSetDescription.setText(info.description + count);
 }
 
 void DummyClassesWidget::onSaveChecklistClicked() {
-    const QString path = QFileDialog::getSaveFileName(this, "New checklist", "classes.csv", "Checklists (*.csv)");
+    const QString path = QFileDialog::getSaveFileName(this, "Save Checklist", "classes.csv", "CSV files (*.csv)");
     if (path.isEmpty()) {
         return;    // Canceled
     }
     const QByteArray list = recommendedChecklist();
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(list) != list.size() || !file.flush()) {
-        QMessageBox::warning(this, "New checklist", file.errorString());
+        QMessageBox::warning(this, "Save Checklist", "The checklist could not be saved: " + file.errorString());
         return;
     }
     mChecklistEdit.setText(QDir::toNativeSeparators(path));
@@ -315,7 +315,7 @@ void DummyClassesWidget::onSaveChecklistClicked() {
 // ---------- UDK ----------
 
 QGroupBox* DummyClassesWidget::createUdkBox() {
-    mUdkEdit.setPlaceholderText("UDK's folder, which has UDKGame in it, such as C:\\UDK\\Custom");
+    mUdkEdit.setPlaceholderText("UDK installation folder, e.g. C:\\UDK\\Custom");
     mUdkEdit.setText(settings().value("udk").toString());
     mUdkButton.setText("Browse...");
     connect(&mUdkEdit, &QLineEdit::editingFinished, this, [this]() {
@@ -323,7 +323,7 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
         refresh();
         });
     connect(&mUdkButton, &QPushButton::clicked, this, [this]() {
-        const QString folder = QFileDialog::getExistingDirectory(this, "Folder of UDK", mUdkEdit.text());
+        const QString folder = QFileDialog::getExistingDirectory(this, "Select UDK Folder", mUdkEdit.text());
         if (!folder.isEmpty()) {
             mUdkEdit.setText(QDir::toNativeSeparators(folder));
             settings().setValue("udk", mUdkEdit.text());
@@ -333,11 +333,11 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
 
     mInstallButton.setText("Install");
     mInstallButton.setIcon(toolkitIcon("action/download"));
-    mInstallButton.setToolTip("Replaces UDK's dummy classes with the generated ones, and adds their packages to DefaultEngine.ini");
+    mInstallButton.setToolTip("Replace UDK's Dummy Classes with the generated classes and update DefaultEngine.ini");
     connect(&mInstallButton, &QPushButton::clicked, this, &DummyClassesWidget::onInstallClicked);
     mRebuildButton.setText("Rebuild UDK");
     mRebuildButton.setIcon(toolkitIcon("action/build"));
-    mRebuildButton.setToolTip("Compiles all of UDK's scripts. Close UDK first");
+    mRebuildButton.setToolTip("Recompile all of UDK's scripts. UDK must be closed");
     connect(&mRebuildButton, &QPushButton::clicked, this, &DummyClassesWidget::onRebuildClicked);
     auto* work = new QHBoxLayout();
     work->addWidget(&mInstallButton);
@@ -365,20 +365,20 @@ void DummyClassesWidget::updateInstalled() {
     mInstalled = udk.installedClasses();
     QStringList details;
     if (mInstalled.changedCount > 0) {
-        details.append(QString("Files that were changed since then: %L1").arg(mInstalled.changedCount));
+        details.append(QString("Files modified since installation: %L1").arg(mInstalled.changedCount));
     }
     const ClassRecord generated = ClassRecord::load(mOutputEdit.text());
     if (mInstalled.source == InstalledClasses::Source::Plugin && generated.isValid()) {
         const ClassRecord::Difference difference = generated.differenceTo(mInstalled.record);
-        details.append(difference.isEmpty() ? "Same as in the output folder"
-            : QString("The output folder has %L1 new, %L2 changed and %L3 removed files")
+        details.append(difference.isEmpty() ? "Identical to the generated classes"
+            : QString("Differences in the generated classes: %L1 added, %L2 modified, %L3 removed")
                 .arg(difference.added).arg(difference.changed).arg(difference.removed));
     }
     if (!mInstalled.isInIni) {
-        details.append("Their packages are not in DefaultEngine.ini");
+        details.append("DefaultEngine.ini does not list the packages");
     }
     if (!mInstalled.isCompiled) {
-        details.append("UDK was not rebuilt yet");
+        details.append("UDK must be rebuilt");
     }
     mUdkStatus.setText("Installed: " + mInstalled.description + (details.isEmpty() ? "" : "\n" + details.join(". ")));
 }
@@ -428,7 +428,7 @@ void DummyClassesWidget::onGenerateClicked() {
             return error;
         }
         for (std::size_t i = 0; i < result.failures.size() && i < MAX_LOGGED_FAILURES; ++i) {
-            qCWarning(pluginLog).noquote() << "Not read:" << QString::fromStdString(result.failures[i]);
+            qCWarning(pluginLog).noquote() << "Failed to read:" << QString::fromStdString(result.failures[i]);
         }
         *summary = QString("Generated %L1 classes (%2)\nRemoved classes shown in %3").arg(result.classCount).arg(set.name)
             .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
@@ -449,9 +449,9 @@ void DummyClassesWidget::onInstallClicked() {
         return;
     }
     if (mInstalled.isWorthKeeping()) {
-        QMessageBox question(QMessageBox::Question, "Install", "Replace the classes that UDK has?", QMessageBox::Cancel, this);
-        question.setInformativeText(mInstalled.description + (mInstalled.changedCount > 0 ? ".\n\nThe files that you have changed" : ".\n\nThey")
-            + " are kept in Development\\DummyClassesBackup. Close UDK first.");
+        QMessageBox question(QMessageBox::Question, "Install Dummy Classes", "Replace UDK's Dummy Classes?", QMessageBox::Cancel, this);
+        question.setInformativeText("Installed: " + mInstalled.description + "\n\n" + (mInstalled.changedCount > 0 ? "Modified files" : "The existing classes")
+            + " will be backed up to Development\\DummyClassesBackup. UDK must be closed during installation.");
         const QPushButton* install = question.addButton("Install", QMessageBox::AcceptRole);
         question.exec();
         if (question.clickedButton() != install) {
@@ -464,12 +464,12 @@ void DummyClassesWidget::onInstallClicked() {
     startTask(mUdkTask, "Installing classes...", false);    // It would leave UDK with half of them
     runInBackground([this, udk, output]() {
         const QString error = udk->install(output, progressBetween(0, 100, false));
-        const QString backup = udk->backupPath().isEmpty() ? "" : ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
+        const QString backup = udk->backupPath().isEmpty() ? "" : "\nBackup: " + QDir::toNativeSeparators(udk->backupPath());
         return error.isEmpty() ? QString() : error + backup;
         }, [udk]() {
-            QString summary = "Installed " + udk->installedClasses().description;
+            QString summary = "Installation complete: " + udk->installedClasses().description;
             if (!udk->backupPath().isEmpty()) {
-                summary += ". What was there before is in " + QDir::toNativeSeparators(udk->backupPath());
+                summary += "\nBackup: " + QDir::toNativeSeparators(udk->backupPath());
             }
             qCInfo(pluginLog).noquote() << summary;
             return summary;
@@ -594,22 +594,22 @@ void DummyClassesWidget::updateState() {
 
     QString missing;
     if (!mPackages.isReady()) {
-        missing = "The Core UPKs are not ready yet";
+        missing = "Decrypted and decompressed Core UPKs are required";
     }
     else if (!mUdkProblem.isEmpty()) {
-        missing = "Choose the folder of your UDK first. Its scripts tell which classes are missing";
+        missing = "A UDK folder is required to determine missing classes";
     }
     else if (!mChecklistProblem.isEmpty()) {
         missing = mChecklistProblem;
     }
     else if (mOutputEdit.text().isEmpty()) {
-        missing = "Choose an output folder";
+        missing = "Select an output folder";
     }
     mGenerateButton.setEnabled(missing.isEmpty());
     mGenerateTask.status.setText(missing.isEmpty() ? mGenerateTask.result : missing);
 
     const bool hasGenerated = ClassRecord::load(mOutputEdit.text()).isValid();
     mInstallButton.setEnabled(hasGenerated && mUdkProblem.isEmpty());
-    mUdkTask.status.setText(hasGenerated || !mUdkTask.result.isEmpty() ? mUdkTask.result : "Generate classes first");
+    mUdkTask.status.setText(hasGenerated || !mUdkTask.result.isEmpty() ? mUdkTask.result : "No generated classes to install");
     mRebuildButton.setEnabled(mUdkProblem.isEmpty() && !UdkFolder(mUdkEdit.text()).compiler().isEmpty());
 }

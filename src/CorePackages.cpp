@@ -59,16 +59,16 @@ bool CorePackages::has(State state) const {
 
 QString CorePackages::summary() const {
     if (mFolder.isEmpty()) {
-        return "Choose a folder with these six packages, decrypted and decompressed";
+        return "Select the folder containing the decrypted and decompressed Core UPKs";
     }
     if (isReady()) {
-        return "All packages are decrypted and decompressed";
+        return "All Core UPKs are decrypted and decompressed";
     }
     if (has(State::Encrypted) || has(State::Compressed)) {
-        return "Decrypt and decompress the packages first, and choose the folder that has the results";
+        return "The Core UPKs must be decrypted and decompressed";
     }
     if (has(State::Damaged)) {
-        return "Some files are damaged, or are not packages";
+        return "One or more files are not valid packages";
     }
-    return "Some packages are not in this folder";
+    return "One or more Core UPKs are missing from this folder";
 }

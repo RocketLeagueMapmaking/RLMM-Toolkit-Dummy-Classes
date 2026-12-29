@@ -10,7 +10,7 @@ namespace {
 QByteArray readFile(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        throw dummygen::PackageError("the list could not be opened");
+        throw dummygen::PackageError("The file could not be opened");
     }
     return file.readAll();
 }

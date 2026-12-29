@@ -78,7 +78,7 @@ std::string counted(const std::string& what, std::size_t count) {
 
 // Which classes the filter has removed, by reason, and what that has done to the others.
 void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Target& target, const Writer& writer) {
-    lines.push_back("filter: " + std::to_string(target.filtered().size()) + " classes removed");
+    lines.push_back("Removed classes: " + std::to_string(target.filtered().size()));
     if (filter.keepsUnlisted()) {
         OrderedMap<std::vector<std::string>> reasons;
         for (const auto& [key, c] : target.filtered()) {
@@ -94,7 +94,7 @@ void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Ta
         }
     }
     if (!target.keptParents().empty()) {
-        lines.push_back(counted("marked, but kept, because classes that stay are based on them", target.keptParents().size()));
+        lines.push_back(counted("Classes kept as parents of other classes, although marked for removal", target.keptParents().size()));
         lines.push_back(wrappedNames(target.keptParents()));
     }
 
@@ -105,7 +105,7 @@ void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Ta
         count += entry.second.size();
     }
     if (count > 0) {
-        lines.push_back(counted("settings that are gone, because their type was removed", count));
+        lines.push_back(counted("Properties removed because their type was removed", count));
         for (const auto& [owner, settings] : lost) {
             std::vector<std::string> shown;
             for (const auto& [name, type] : settings) {
@@ -122,7 +122,7 @@ void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Ta
         }
     }
     if (!added.empty() && filter.keepsUnlisted()) {
-        lines.push_back("kept, because the list doesn't have them (" + std::to_string(added.size()) + "). New in the game?");
+        lines.push_back(counted("Included classes that are not listed, possibly new in the game", added.size()));
         lines.push_back(wrappedNames(added));
     }
     std::unordered_set<std::string> known;
@@ -140,7 +140,7 @@ void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Ta
         }
     }
     if (!gone.empty()) {
-        lines.push_back(counted("in the list, but not in these packages", gone.size()));
+        lines.push_back(counted("Listed classes not found in the packages", gone.size()));
         lines.push_back(wrappedNames(firstOf(gone), gone.size() > MAX_LISTED ? ", ..." : ""));
     }
 }
@@ -169,10 +169,10 @@ void reportLeftOut(std::vector<std::string>& lines, const OrderedMap<int>& leftO
     for (const auto& [reason, count] : leftOut) {
         if (endsWith(reason, missing)) {
             types.emplace_back(reason.substr(0, reason.size() - missing.size()), count);
-            summary["something is missing"] += count;
+            summary["missing in UDK"] += count;
         }
         else if (endsWith(reason, " is filtered out")) {
-            summary["something is filtered out"] += count;
+            summary["depends on a removed class"] += count;
         }
         else if (startsWith(reason, "overrides")) {
             summary["overrides an existing function"] += count;
@@ -187,7 +187,7 @@ void reportLeftOut(std::vector<std::string>& lines, const OrderedMap<int>& leftO
     const auto isMore = [](const auto& a, const auto& b) { return a.second > b.second; };
     std::vector<std::pair<std::string, int>> sorted(summary.begin(), summary.end());
     std::stable_sort(sorted.begin(), sorted.end(), isMore);
-    lines.push_back("commented out, by reason:");
+    lines.push_back("Declarations commented out, by reason:");
     for (const auto& [reason, count] : sorted) {
         const std::string number = withThousands(count);
         lines.push_back("  " + std::string(number.size() < 6 ? 6 - number.size() : 0, ' ') + number + "  " + reason);
@@ -198,7 +198,7 @@ void reportLeftOut(std::vector<std::string>& lines, const OrderedMap<int>& leftO
         shown.push_back(types[i].first + " (" + std::to_string(types[i].second) + ")");
     }
     if (!shown.empty()) {
-        lines.push_back("missing most often: " + join(shown, ", "));
+        lines.push_back("Most frequently missing: " + join(shown, ", "));
     }
 }
 
@@ -301,7 +301,7 @@ GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& p
     // ---------- the report ----------
 
     std::vector<std::string> lines;
-    lines.push_back(std::to_string(result.classCount) + " classes");
+    lines.push_back("Generated classes: " + std::to_string(result.classCount));
     std::vector<OrderedMap<int>::Entry> counts(classCounts.begin(), classCounts.end());
     std::sort(counts.begin(), counts.end());
     for (const auto& [package, count] : counts) {
@@ -311,7 +311,7 @@ GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& p
         reportFilter(lines, input.filter, target, writer);
     }
     if (!target.moved().empty()) {
-        lines.push_back("  " + std::to_string(target.moved().size()) + " enums and structs in " + join(typesClasses, ", "));
+        lines.push_back("  " + std::to_string(target.moved().size()) + " enums and structs moved to " + join(typesClasses, ", "));
     }
 
     OrderedMap<std::string> problems;
@@ -324,20 +324,20 @@ GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& p
     for (const auto& [path, error] : problems) {
         result.failures.push_back(path + ": " + error);
     }
-    reportList(lines, "couldn't be read or written", result.failures);
+    reportList(lines, "Objects that could not be read or written", result.failures);
     std::vector<std::string> orphans;
     for (const auto& [name, parent] : target.orphans()) {
         orphans.push_back(name + " extends " + parent);
     }
-    reportList(lines, "UDK can't compile these, their parent class is missing", orphans);
+    reportList(lines, "Classes that cannot be compiled because their parent class is missing", orphans);
     for (const std::string& note : target.untangled()) {
-        lines.push_back("needed each other to compile: " + note);
+        lines.push_back("Circular dependency resolved: " + note);
     }
     for (const std::vector<std::string>& circle : target.circles()) {
-        lines.push_back("still need each other to compile: " + join(circle, " > "));
+        lines.push_back("Unresolved circular dependency: " + join(circle, " > "));
     }
     if (!target.elsewhere().empty()) {
-        lines.push_back("left out, UDK has a class with that name in another package: " + join(target.elsewhere(), ", "));
+        lines.push_back("Omitted because UDK contains a class of the same name in another package: " + join(target.elsewhere(), ", "));
     }
     reportLeftOut(lines, writer.leftOut());
     result.report = join(lines, "\n") + "\n";

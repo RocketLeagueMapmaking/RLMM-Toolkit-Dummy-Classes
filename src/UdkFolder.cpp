@@ -94,11 +94,11 @@ UdkFolder::UdkFolder(const QString& path) :
 
 QString UdkFolder::problem() const {
     if (mDir.path().isEmpty() || mDir.path() == "." || !mDir.exists()) {
-        return "Choose the folder of your UDK";
+        return "Select the UDK installation folder";
     }
     for (const QString& path : { QString(SCRIPTS) + "/Engine.u", QString(SOURCES) }) {
         if (!mDir.exists(path)) {
-            return "This is not a UDK, it has no " + QDir::toNativeSeparators(path);
+            return "Invalid UDK folder. Not found: " + QDir::toNativeSeparators(path);
         }
     }
     return {};
@@ -186,7 +186,7 @@ InstalledClasses UdkFolder::installedClasses() const {
     InstalledClasses installed;
     const QFileInfoList files = dummySources();
     if (files.isEmpty()) {
-        installed.description = "No dummy classes";
+        installed.description = "No Dummy Classes";
         return installed;
     }
     const QFileInfo latest = *std::max_element(files.begin(), files.end(), [](const QFileInfo& a, const QFileInfo& b) {
@@ -207,7 +207,7 @@ InstalledClasses UdkFolder::installedClasses() const {
         if (installed.changedCount <= record.files.size() / 2) {
             installed.source = InstalledClasses::Source::Plugin;
             installed.record = record;
-            installed.description = QString("%1, %L2 classes, made on %3 with version %4 of this plugin")
+            installed.description = QString("%1, %L2 classes, generated %3 by plugin version %4")
                 .arg(record.set).arg(record.classCount).arg(shortDate(record.date), record.version);
             return installed;
         }
@@ -221,16 +221,16 @@ InstalledClasses UdkFolder::installedClasses() const {
     }
     if (generatedCount > sampleCount / 2) {
         installed.source = InstalledClasses::Source::Python;
-        installed.description = QString("%L1 classes of dummygen, copied on %2").arg(files.size()).arg(shortDate(latest.lastModified()));
+        installed.description = QString("dummygen, %L1 classes, installed %2").arg(files.size()).arg(shortDate(latest.lastModified()));
         return installed;
     }
 
     installed.source = InstalledClasses::Source::HandMade;
-    installed.description = QString("%L1 unknown classes").arg(files.size());
+    installed.description = QString("Unknown source, %L1 classes").arg(files.size());
     for (const Milestone& milestone : MILESTONES) {
         const QString path = sources.filePath(milestone.file);
         if (QFile::exists(path) && (!*milestone.text || contains(path, milestone.text))) {
-            installed.description = QString("RL-Dummy-Classes of %1, %L2 classes").arg(milestone.month).arg(files.size());
+            installed.description = QString("RL-Dummy-Classes (%1), %L2 classes").arg(milestone.month).arg(files.size());
             break;
         }
     }
@@ -242,21 +242,21 @@ InstalledClasses UdkFolder::installedClasses() const {
 QString UdkFolder::install(const QString& folder, const Progress& progress) {
     ClassRecord record = ClassRecord::load(folder);
     if (!record.isValid()) {
-        return "There are no generated classes in the output folder";
+        return "The output folder does not contain generated classes";
     }
     // Read everything first, so that nothing is replaced if the output folder is not complete
     QMap<QString, QByteArray> contents;
     for (auto entry = record.files.begin(); entry != record.files.end(); ++entry) {
         QFile file(QDir(folder).filePath(entry.key()));
         if (!file.open(QIODevice::ReadOnly)) {
-            return "The output folder is not complete, generate the classes again. " + couldNot("read", file.fileName());
+            return "The output folder is incomplete. Generate the classes again. " + couldNot("read", file.fileName());
         }
         contents.insert(entry.key(), file.readAll());
 
         // UDK's own files are never replaced. This only happens if its scripts are older than their sources
         const QString path = mDir.filePath(QString(SOURCES) + "/" + entry.key());
         if (UDK_PACKAGES.contains(entry.key().section('/', 0, 0)) && QFile::exists(path) && !GeneratedClasses::isGenerated(path)) {
-            return QString("UDK has %1 already, but its compiled scripts do not. Rebuild UDK, and generate the classes again")
+            return QString("%1 exists in UDK but is not compiled. Rebuild UDK, then generate the classes again")
                 .arg(QDir::toNativeSeparators(entry.key()));
         }
     }
@@ -328,7 +328,7 @@ QString UdkFolder::removeInstalled(const InstalledClasses& installed, const std:
     for (const std::string& package : dummygen::dummyPackages()) {
         const QString path = sources.filePath(QString::fromStdString(package));
         if (QFile::exists(path) && !backUp(path, true)) {
-            return couldNot("move", path) + ". Is one of its files open?";
+            return couldNot("move", path) + ". Verify that none of its files are open";
         }
     }
     for (const QString& package : UDK_PACKAGES) {
@@ -383,5 +383,5 @@ QString UdkFolder::updateIni() {
     if (!backUp(file.fileName())) {
         return couldNot("copy", file.fileName());
     }
-    return writeFile(file.fileName(), after) ? QString() : couldNot("write", file.fileName()) + ". Is it read-only?";
+    return writeFile(file.fileName(), after) ? QString() : couldNot("write", file.fileName()) + ". Verify that the file is not read-only";
 }

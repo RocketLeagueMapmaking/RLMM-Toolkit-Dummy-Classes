@@ -16,7 +16,7 @@ constexpr char AUTHOR[] = "RocketLeagueMapmaking";
 constexpr char VERSION[] = PLUGIN_VERSION;
 
 // One line, for the tooltip in the Plugins tab
-constexpr char DESCRIPTION[] = "Makes UDK know Rocket League's classes";
+constexpr char DESCRIPTION[] = "Generates and installs Rocket League Dummy Classes for UDK";
 
 // What About > View Readme opens. Plugins that are installed from GitHub get their readme there instead.
 constexpr char WEBSITE[] = "https://github.com/RocketLeagueMapmaking/RLMM-Toolkit-Dummy-Classes";

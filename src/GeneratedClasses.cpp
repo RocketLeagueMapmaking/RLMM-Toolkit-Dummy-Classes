@@ -37,7 +37,7 @@ QString GeneratedClasses::save(const dummygen::GeneratorResult& result, const QS
     for (const dummygen::GeneratedFile& file : result.files) {
         const QString path = relativePath(file);
         if (dir.exists(path) && !isGenerated(dir.filePath(path))) {
-            return "The output folder has other classes in it, such as " + QDir::toNativeSeparators(path);
+            return "The output folder contains classes that were not generated: " + QDir::toNativeSeparators(path);
         }
         names.insert(path.toLower());
         progress(CHECKED_PERCENT * int(names.size()) / int(result.files.size()));
@@ -73,7 +73,7 @@ QString GeneratedClasses::save(const dummygen::GeneratorResult& result, const QS
         record.files.insert(path, { content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha1).toHex()) });
     }
     if (!writeFile(dir.filePath(REPORT_FILE), result.report) || !record.save(folder)) {
-        return "Could not write to the output folder";
+        return "The report could not be written to the output folder";
     }
     return {};
 }

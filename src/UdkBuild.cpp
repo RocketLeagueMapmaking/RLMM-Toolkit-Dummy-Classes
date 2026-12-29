@@ -97,19 +97,19 @@ void UdkBuild::onFinished() {
     readLine(QString::fromLocal8Bit(mProcess.readAll()).trimmed());    // A last line without an end
 
     if (mIsCanceled) {
-        finish(false, "Canceled. Rebuild UDK before you open it, because some of its scripts can be missing");
+        finish(false, "Rebuild canceled. UDK must be rebuilt before use");
     }
     else if (mResult.startsWith("Success")) {
-        finish(true, "UDK was rebuilt: " + mResult);
+        finish(true, "Rebuild complete: " + mResult);
     }
     else if (!mResult.isEmpty()) {
-        finish(false, "UDK could not compile everything: " + mResult + ". See File > View Log");
+        finish(false, "Rebuild failed: " + mResult + ", see File > View Log");
     }
     else {
         for (const QString& line : mLastLines) {
             qCWarning(pluginLog).noquote() << line;
         }
-        finish(false, "UDK has stopped without a result. Is it still open? See File > View Log");
+        finish(false, "Rebuild failed: UDK exited unexpectedly. Verify that UDK is closed, and see File > View Log");
     }
 }
 

@@ -83,7 +83,7 @@ ClassFilter ClassFilter::fromChecklist(std::string_view csv) {
     const std::size_t reason = column(REASON_COLUMN);
     for (const auto& [position, title] : { std::pair(mark, MARK_COLUMN), std::pair(name, NAME_COLUMN) }) {
         if (position == head.size()) {
-            throw PackageError("the list has no column " + title);
+            throw PackageError("Missing column " + title);
         }
     }
 
@@ -99,7 +99,7 @@ ClassFilter ClassFilter::fromChecklist(std::string_view csv) {
         filter.mListed[key] = cell(name);
         if (!cell(mark).empty()) {
             const std::string text = cell(reason);
-            filter.mDropped[key] = text.empty() ? "No reason given" : text;
+            filter.mDropped[key] = text.empty() ? "No reason specified" : text;
         }
     }
     return filter;
@@ -115,7 +115,7 @@ bool ClassFilter::isListed(const std::string& name) const {
 
 std::string ClassFilter::reason(const std::string& name) const {
     const std::string* reason = mDropped.find(lower(name));
-    return reason ? *reason : "Not in the list";
+    return reason ? *reason : "Not listed";
 }
 
 }

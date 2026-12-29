@@ -1,93 +1,101 @@
 # Dummy Classes
 
-A plugin for [RLMM Toolkit](https://github.com/RocketLeagueMapmaking/RLMM-Toolkit) that makes UDK know Rocket
-League's classes. It writes "dummy classes": UnrealScript files with the game's classes, variables, types, default
-values and function signatures, but no code.
+A plugin for [RLMM Toolkit](https://github.com/RocketLeagueMapmaking/RLMM-Toolkit) that generates and installs Rocket
+League Dummy Classes for UDK: UnrealScript files containing the game's classes, variables, types, default values and
+function signatures, without any code.
 
-It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen), and writes the same files.
+It is a C++ implementation of [dummygen](https://github.com/spencerarrasmith/dummygen) and generates identical classes.
 
-## Use
+## Requirements
 
-1. Choose the folder with the six Core UPKs: `AkAudio`, `Core`, `Engine`, `GFxUI`, `ProjectX` and `TAGame`. They have
-   to be decrypted and decompressed already, for example with
-   [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool). The tab shows for each of them if it is
-   ready, still encrypted, still compressed, not readable or missing.
-2. Choose which classes you want:
+- The six Core UPKs `AkAudio`, `Core`, `Engine`, `GFxUI`, `ProjectX` and `TAGame`, decrypted and decompressed, for
+  example with [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool).
+- A UDK installation configured for Rocket League, for example with
+  [UDK_RL_Setup](https://github.com/RocketLeagueMapmaking/UDK_RL_Setup), and compiled with RL-Dummy-Classes. Comments and
+  editor icons are copied from these classes, because the game's packages contain neither. Without the icons, objects
+  such as boost pads are not visible in the editor.
 
-   | | |
+## Usage
+
+1. Select the folder containing the Core UPKs. The state of each package is displayed: ready, encrypted, compressed,
+   invalid or missing.
+2. Select a class set:
+
+   | Set | Classes |
    |---|---|
    | **Base** | The classes of [RL-Dummy-Classes](https://github.com/RocketLeagueMapmaking/RL-Dummy-Classes) |
    | **Recommended** | Updated and improved classes |
    | **Full** | All of the game's classes |
-   | **Custom** | Your own checklist, a `.csv` file. **New** saves the set of Recommended, for you to edit. Any mark in the column `Extraneous` leaves out the class in the column `Class` |
+   | **Custom** | Classes from a CSV checklist. Any mark in the `Extraneous` column removes the class in the `Class` column. **New** saves the Recommended list as a starting point |
 
-   Classes that others are based on are always written, because UDK cannot compile the others without them.
-3. Choose an output folder and the UDK folder, and press **Generate**. The compiled scripts of UDK determine which
-   classes are missing. This does not change anything in UDK.
-4. Close UDK, and press **Install**. This copies the classes to UDK's `Development\Src`, and adds `AKAudio`, `ProjectX`
-   and `TAGame` to `EditPackages` in `DefaultEngine.ini`.
-5. Press **Rebuild UDK**. This compiles all of its scripts, with `UDK.com make -full -auto`. The log
-   (**File > View Log**) has the errors and warnings. Two warnings are normal if UDK had RL-Dummy-Classes before:
-   `SilhouetteComponent` and `StaticEmitterCollectionActor` are from those.
+   Parent classes of included classes are always generated, because UDK requires them for compilation.
+3. Select the output folder and the UDK folder, then click **Generate**. UDK's compiled scripts determine which classes
+   are missing. UDK is not modified.
+4. Close UDK, then click **Install**. The classes are copied to `Development\Src`, and `AKAudio`, `ProjectX` and
+   `TAGame` are added to `EditPackages` in `DefaultEngine.ini`.
+5. Click **Rebuild UDK** to recompile all scripts with `UDK.com make -full -auto`. Errors and warnings are written to the
+   log (**File > View Log**). Two warnings, for `SilhouetteComponent` and `StaticEmitterCollectionActor`, are expected
+   if RL-Dummy-Classes was installed previously.
 
-The tab also shows which classes UDK has:
+Do not run UDK_RL_Setup after installation, because it restores the previous classes.
 
-| | How the plugin knows |
+### Report
+
+`report.txt` in the output folder lists all removed classes and declarations with the reason, and all objects that could
+not be read. Read errors usually indicate that a game update has changed the package format.
+
+### Installed classes
+
+The UDK section displays the source and version of UDK's Dummy Classes:
+
+| Source | Detection |
 |---|---|
-| Made by this plugin | From `DummyClasses.json`, which is saved with the classes. It has the set, the version of the plugin, the date, and the hash of each file, so the plugin can tell what was changed since then, and what the output folder has in addition |
-| RL-Dummy-Classes | It has no version numbers, so the plugin looks for classes that were new at some point, and shows the month |
-| [dummygen](https://github.com/spencerarrasmith/dummygen) | From the first line of the files |
+| This plugin | `DummyClasses.json`, which is installed with the classes. It contains the class set, plugin version, date and file hashes, and is used to detect modified files and differences from the generated classes |
+| RL-Dummy-Classes | The most recently introduced class. The repository has no version numbers, so the month is displayed |
+| [dummygen](https://github.com/spencerarrasmith/dummygen) | The first line of the files |
 
-**Install** never replaces a file of UDK itself. Hand-made classes, those of the Python version and files that you have
-changed are moved to a new folder in `Development\DummyClassesBackup`, together with the old `DefaultEngine.ini`. Classes
-of your own that you have added to `TAGame` afterwards stay where they are.
+### Backups
 
-Comments and the icons in the editor come from older dummy classes, because the game's packages have neither. The plugin
-takes them from UDK's compiled scripts, or from the backup if there is one. Without them, objects such as boost pads
-cannot be seen in the editor, so start with a UDK that was compiled with RL-Dummy-Classes. Do not run UDK_RL_Setup again
-afterwards, because it puts the old classes back.
+Installation never overwrites UDK's own files. RL-Dummy-Classes, classes generated by dummygen and modified files are
+backed up to a new folder in `Development\DummyClassesBackup`, together with the previous `DefaultEngine.ini`. Classes added
+manually after installation are retained.
 
-`report.txt` in the output folder names everything that was left out, and why. If something could not be read, that is
-in there as well. It usually means that an update of the game has changed the format of its packages.
-
-UDK should be set up for Rocket League, for example with
-[UDK_RL_Setup](https://github.com/RocketLeagueMapmaking/UDK_RL_Setup): of `Core`, `Engine` and `GFxUI`, only what the
-other packages need is written.
+Of `Core`, `Engine` and `GFxUI`, only classes and types required by the other packages are generated.
 
 ## Code
 
-- `core` has everything about packages and UnrealScript. It does not use Qt, so other tools can use it as well:
+- `core` contains all package and UnrealScript functionality. It does not depend on Qt and can be used by other tools:
 
   ```cmake
   add_subdirectory(core)
   target_link_libraries(MyTool PRIVATE DummyGenCore)
   ```
 
-  | File | |
+  | File | Purpose |
   |---|---|
-  | `Generator` | Puts everything together, and writes the report |
-  | `ClassFilter` | The list of classes to leave out |
-  | `Package` | Tables of a package: names, imports, exports |
-  | `PackageCheck` | Whether a package is decrypted and decompressed |
+  | `Generator` | Runs the generation and writes the report |
+  | `ClassFilter` | Included and removed classes |
+  | `Package` | Package tables: names, imports, exports |
+  | `PackageCheck` | Detects encrypted and compressed packages |
   | `Script` | Classes, structs, enums, constants, variables, functions |
-  | `World` and `Value` | Several packages together, and default values |
-  | `Target` | What UDK has, and what has to be added to it |
+  | `World` and `Value` | References between packages, and default values |
+  | `Target` | Determines what UDK is missing |
   | `Writer` | Writes UnrealScript |
 
-- `src/DummyClassesWidget.cpp` is the tab.
-- `src/ClassSets.cpp` has the sets of classes, and `lists` which classes are in them. `recommended.csv` is the
-  `game_classes.csv` of dummygen.
-- `src/CorePackages.cpp` looks for the game's packages, and checks them.
-- `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
-  `DefaultEngine.ini`.
-- `include/Progress.hpp` is how work in the background reports its progress.
-- `src/UdkBuild.cpp` rebuilds UDK, and reads its output.
-- `src/GeneratedClasses.cpp` saves the generated classes, and `src/ClassRecord.cpp` what is known about them.
-- `include/PluginManifest.hpp` has the plugin's name, author and so on. The build takes the version from the
-  release's tag.
-- `src/DummyClasses.cpp` is what the toolkit loads.
+- `src/DummyClassesWidget.cpp`: the tab.
+- `src/ClassSets.cpp`: the class sets. Their lists are in `lists`. `recommended.csv` is dummygen's `game_classes.csv`.
+- `src/CorePackages.cpp`: finds and checks the Core UPKs.
+- `src/GeneratedClasses.cpp`: saves the generated classes.
+- `src/ClassRecord.cpp`: reads and writes `DummyClasses.json`.
+- `src/UdkFolder.cpp`: detects and installs classes in UDK.
+- `src/EngineIni.cpp`: updates `DefaultEngine.ini`.
+- `src/UdkBuild.cpp`: rebuilds UDK and parses its output.
+- `include/Progress.hpp`: the progress callback for background work.
+- `include/PluginManifest.hpp`: the plugin's name, author and other metadata. The version is set by the build from the
+  release tag.
+- `src/DummyClasses.cpp`: the plugin interface loaded by the toolkit.
 
-Do not change `RLMMInterface.hpp`. It has to match the one in RLMM Toolkit.
+`RLMMInterface.hpp` must not be modified. It must match the version in RLMM Toolkit.
 
 ## Build
 
