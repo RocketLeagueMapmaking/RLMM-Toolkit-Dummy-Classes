@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # For PluginManifest.hpp. The release workflow sets it to the tag.
 set(PLUGIN_VERSION "0.0.0-dev" CACHE STRING "Version of the plugin")
+
+add_subdirectory(core)
+
 set(CMAKE_AUTOMOC ON)
 
 # More modules, such as Network, go here and in target_link_libraries
@@ -21,6 +24,6 @@ add_library(DummyClasses MODULE
 )
 target_include_directories(DummyClasses PRIVATE include)
 target_compile_definitions(DummyClasses PRIVATE PLUGIN_VERSION="${PLUGIN_VERSION}")
-target_link_libraries(DummyClasses PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+target_link_libraries(DummyClasses PRIVATE DummyGenCore Qt6::Core Qt6::Gui Qt6::Widgets)
 
 install(TARGETS DummyClasses DESTINATION .)

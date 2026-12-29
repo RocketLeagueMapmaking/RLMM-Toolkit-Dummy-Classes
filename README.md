@@ -4,9 +4,26 @@ A plugin for [RLMM Toolkit](https://github.com/RocketLeagueMapmaking/RLMM-Toolki
 League's classes. It writes "dummy classes": UnrealScript files with the game's classes, variables, types, default
 values and function signatures, but no code.
 
-It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen).
+It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen), and writes the same files.
 
 ## Code
+
+- `core` has everything about packages and UnrealScript. It does not use Qt, so other tools can use it as well:
+
+  ```cmake
+  add_subdirectory(core)
+  target_link_libraries(MyTool PRIVATE DummyGenCore)
+  ```
+
+  | File | |
+  |---|---|
+  | `Generator` | Puts everything together, and writes the report |
+  | `ClassFilter` | The list of classes to leave out |
+  | `Package` | Tables of a package: names, imports, exports |
+  | `Script` | Classes, structs, enums, constants, variables, functions |
+  | `World` and `Value` | Several packages together, and default values |
+  | `Target` | What UDK has, and what has to be added to it |
+  | `Writer` | Writes UnrealScript |
 
 - `src/DummyClassesWidget.cpp` is the tab.
 - `include/PluginManifest.hpp` has the plugin's name, author and so on. The build takes the version from the
