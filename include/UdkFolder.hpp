@@ -38,6 +38,9 @@ public:
     // Why it cannot be used, or an empty string
     QString problem() const;
 
+    // The program that compiles scripts, or an empty string
+    QString compiler() const;
+
     // The compiled scripts, without those of dummy classes
     QStringList scripts() const;
 

@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "ClassSets.hpp"
+#include "UdkBuild.hpp"
 #include "UdkFolder.hpp"
 
 // The content of the plugin's tab: choose which classes to generate, and generate them in the background.
@@ -41,6 +42,8 @@ private:
 
     void onGenerateClicked();
     void onInstallClicked();
+    void onRebuildClicked();
+    void onCancelClicked();
     void runInBackground(const QString& activity, const std::function<QString()>& work, const std::function<void()>& succeeded);
 
     void updateState();
@@ -72,6 +75,7 @@ private:
     QString mUdkProblem;
     InstalledClasses mInstalled;
     QPushButton mInstallButton;
+    QPushButton mRebuildButton;
     QLabel mInstallHint;
 
     // Work in the background
@@ -81,4 +85,5 @@ private:
     QString mActivity;    // Empty when nothing runs
     QString mSummary;     // What came out of the last run
     std::unique_ptr<QThread> mWorker;
+    UdkBuild mBuild;
 };

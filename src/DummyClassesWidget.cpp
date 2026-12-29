@@ -303,8 +303,13 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
     mInstallButton.setIcon(toolkitIcon("action/download"));
     mInstallButton.setToolTip("Replaces UDK's dummy classes with the generated ones, and adds their packages to DefaultEngine.ini");
     connect(&mInstallButton, &QPushButton::clicked, this, &DummyClassesWidget::onInstallClicked);
+    mRebuildButton.setText("Rebuild UDK");
+    mRebuildButton.setIcon(toolkitIcon("action/build"));
+    mRebuildButton.setToolTip("Compiles all of UDK's scripts. Close UDK first");
+    connect(&mRebuildButton, &QPushButton::clicked, this, &DummyClassesWidget::onRebuildClicked);
     auto* work = new QHBoxLayout();
     work->addWidget(&mInstallButton);
+    work->addWidget(&mRebuildButton);
     work->addWidget(&mInstallHint, 1);
 
     auto* box = new QGroupBox("UDK");
@@ -350,9 +355,17 @@ void DummyClassesWidget::updateInstalled() {
 
 QGroupBox* DummyClassesWidget::createStatusBox() {
     mCancelButton.setText("Cancel");
-    connect(&mCancelButton, &QPushButton::clicked, this, [this]() {
-        mWorker->requestInterruption();
-        mCancelButton.setEnabled(false);
+    connect(&mCancelButton, &QPushButton::clicked, this, &DummyClassesWidget::onCancelClicked);
+    connect(&mBuild, &UdkBuild::packageStarted, this, [this](const QString& name) {
+        mActivity = "Rebuilding UDK: " + name;
+        updateState();
+        });
+    connect(&mBuild, &UdkBuild::finished, this, [this](bool succeeded, const QString& result) {
+        mActivity.clear();
+        mSummary = result;
+        mProgress.setRange(0, 100);
+        mProgress.setValue(succeeded ? 100 : 0);
+        refresh();
         });
 
     auto* work = new QHBoxLayout();
@@ -447,6 +460,24 @@ void DummyClassesWidget::onInstallClicked() {
             });
 }
 
+void DummyClassesWidget::onRebuildClicked() {
+    mActivity = "Rebuilding UDK...";
+    mSummary.clear();
+    mProgress.setRange(0, 0);    // UDK does not say how far it is
+    updateState();
+    mBuild.start(UdkFolder(mUdkEdit.text()).compiler());
+}
+
+void DummyClassesWidget::onCancelClicked() {
+    mCancelButton.setEnabled(false);
+    if (mWorker && mWorker->isRunning()) {
+        mWorker->requestInterruption();
+    }
+    else {
+        mBuild.cancel();
+    }
+}
+
 // The work returns what went wrong, or an empty string. It must not touch widgets. What comes after it
 // runs on the UI thread, but only if nothing went wrong.
 void DummyClassesWidget::runInBackground(const QString& activity, const std::function<QString()>& work, const std::function<void()>& succeeded) {
@@ -509,6 +540,7 @@ void DummyClassesWidget::updateState() {
     if (busy) {
         mGenerateButton.setEnabled(false);
         mInstallButton.setEnabled(false);
+        mRebuildButton.setEnabled(false);
         return;
     }
 
@@ -531,4 +563,5 @@ void DummyClassesWidget::updateState() {
     const bool hasGenerated = ClassRecord::load(mOutputEdit.text()).isValid();
     mInstallButton.setEnabled(hasGenerated && mUdkProblem.isEmpty());
     mInstallHint.setText(hasGenerated ? "" : "Generate classes first");
+    mRebuildButton.setEnabled(mUdkProblem.isEmpty() && !UdkFolder(mUdkEdit.text()).compiler().isEmpty());
 }

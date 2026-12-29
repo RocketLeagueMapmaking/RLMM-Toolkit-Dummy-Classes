@@ -25,6 +25,9 @@ It is a C++ version of [dummygen](https://github.com/spencerarrasmith/dummygen),
    classes it lacks. This does not change anything in UDK.
 4. Close UDK, and press **Install**. This copies the classes to UDK's `Development\Src`, and adds `AKAudio`, `ProjectX`
    and `TAGame` to `EditPackages` in `DefaultEngine.ini`.
+5. Press **Rebuild UDK**. This compiles all of its scripts, with `UDK.com make -full -auto`. The log
+   (**File > View Log**) has the errors and warnings. Two warnings are normal if UDK had RL-Dummy-Classes before:
+   `SilhouetteComponent` and `StaticEmitterCollectionActor` are from those.
 
 The tab also shows which classes UDK has:
 
@@ -74,6 +77,7 @@ other packages need is written.
   `game_classes.csv` of dummygen.
 - `src/UdkFolder.cpp` knows where UDK has what, and installs the classes. `src/EngineIni.cpp` changes
   `DefaultEngine.ini`.
+- `src/UdkBuild.cpp` rebuilds UDK, and reads its output.
 - `src/GeneratedClasses.cpp` saves the generated classes, and `src/ClassRecord.cpp` what is known about them.
 - `include/PluginManifest.hpp` has the plugin's name, author and so on. The build takes the version from the
   release's tag.

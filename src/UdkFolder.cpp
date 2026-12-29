@@ -95,6 +95,16 @@ QString UdkFolder::problem() const {
     return {};
 }
 
+// Not UDK.exe, because only UDK.com writes to its output what happens.
+QString UdkFolder::compiler() const {
+    for (const char* const path : { "Binaries/Win64/UDK.com", "Binaries/Win32/UDK.com" }) {
+        if (mDir.exists(path)) {
+            return mDir.absoluteFilePath(path);
+        }
+    }
+    return {};
+}
+
 QStringList UdkFolder::scripts() const {
     QStringList paths;
     for (const QFileInfo& file : QDir(mDir.filePath(SCRIPTS)).entryInfoList({ "*.u" }, QDir::Files, QDir::Name | QDir::IgnoreCase)) {

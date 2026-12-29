@@ -25,6 +25,7 @@ add_library(DummyClasses MODULE
     include/icons.hpp
     include/PluginManifest.hpp
     include/RLMMInterface.hpp
+    include/UdkBuild.hpp
     include/UdkFolder.hpp
     resources.qrc
     src/ClassRecord.cpp
@@ -34,6 +35,7 @@ add_library(DummyClasses MODULE
     src/EngineIni.cpp
     src/GeneratedClasses.cpp
     src/icons.cpp
+    src/UdkBuild.cpp
     src/UdkFolder.cpp
 )
 target_include_directories(DummyClasses PRIVATE include)
