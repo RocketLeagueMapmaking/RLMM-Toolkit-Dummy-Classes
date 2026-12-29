@@ -42,7 +42,7 @@ Do not run UDK_RL_Setup after installation, because it restores the previous cla
 ### Report
 
 `report.txt` in the output folder lists all removed classes and declarations with the reason, and all objects that could
-not be read. Read errors usually indicate that a game update has changed the package format.
+not be read, including UDK's. Read errors usually indicate that a game update has changed the package format.
 
 ### Installed classes
 

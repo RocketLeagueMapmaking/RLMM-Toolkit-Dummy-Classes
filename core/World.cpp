@@ -216,7 +216,7 @@ const Values& World::defaults(Object* object) {
         values = readDefaults(object);
     }
     catch (const PackageError& e) {
-        mErrors[object->path] = std::string("default values: ") + e.what();
+        mErrors[object->path] = "default values of " + object->className + " (" + std::to_string(object->size) + " bytes): " + e.what();
     }
     return mDefaults[object] = std::move(values);
 }

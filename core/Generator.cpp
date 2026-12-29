@@ -15,8 +15,6 @@ namespace dummygen {
 
 namespace {
 
-const std::size_t MAX_LISTED = 20;    // Of things that can be many, in the report
-
 using Paths = std::vector<std::filesystem::path>;
 
 // How far reading has come: up to this many percent. The rest is for writing
@@ -66,10 +64,6 @@ std::unique_ptr<World> loadWorld(const Paths& paths, ProgressCounter& progress) 
         progress.packageRead(path);
     }
     return std::make_unique<World>(std::move(packages));
-}
-
-std::vector<std::string> firstOf(const std::vector<std::string>& list) {
-    return { list.begin(), list.begin() + std::ptrdiff_t(std::min(list.size(), MAX_LISTED)) };
 }
 
 std::string counted(const std::string& what, std::size_t count) {
@@ -141,14 +135,14 @@ void reportFilter(std::vector<std::string>& lines, const ClassFilter& filter, Ta
     }
     if (!gone.empty()) {
         lines.push_back(counted("Listed classes not found in the packages", gone.size()));
-        lines.push_back(wrappedNames(firstOf(gone), gone.size() > MAX_LISTED ? ", ..." : ""));
+        lines.push_back(wrappedNames(gone));
     }
 }
 
 void reportList(std::vector<std::string>& lines, const std::string& title, const std::vector<std::string>& list) {
     if (!list.empty()) {
         lines.push_back(counted(title, list.size()));
-        for (const std::string& item : firstOf(list)) {
+        for (const std::string& item : list) {
             lines.push_back("  " + item);
         }
     }
@@ -323,6 +317,13 @@ GeneratorResult generate(const GeneratorInput& input, const GeneratorProgress& p
     }
     for (const auto& [path, error] : problems) {
         result.failures.push_back(path + ": " + error);
+    }
+    // Dummies are compared to these. Without them, functions that UDK already has could be written again
+    for (const auto& [path, error] : udk->errors()) {
+        const std::string* known = problems.find(path);
+        if (!known || *known != error) {
+            result.failures.push_back("UDK's " + path + ": " + error);
+        }
     }
     reportList(lines, "Objects that could not be read or written", result.failures);
     std::vector<std::string> orphans;

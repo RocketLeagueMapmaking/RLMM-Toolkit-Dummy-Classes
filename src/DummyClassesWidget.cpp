@@ -25,7 +25,6 @@ namespace {
 Q_LOGGING_CATEGORY(pluginLog, PluginManifest::ID)
 
 const int WORKER_STACK_SIZE = 16 * 1024 * 1024;    // The generator follows long chains of classes
-const int MAX_LOGGED_FAILURES = 20;
 const int PACKAGES_PER_ROW = 3;
 
 // How far the progress of generating is after UDK's sources were searched, and before the files are saved
@@ -427,8 +426,8 @@ void DummyClassesWidget::onGenerateClicked() {
         if (!error.isEmpty()) {
             return error;
         }
-        for (std::size_t i = 0; i < result.failures.size() && i < MAX_LOGGED_FAILURES; ++i) {
-            qCWarning(pluginLog).noquote() << "Failed to read:" << QString::fromStdString(result.failures[i]);
+        for (const std::string& failure : result.failures) {
+            qCWarning(pluginLog).noquote() << "Failed to read:" << QString::fromStdString(failure);
         }
         *summary = QString("Generated %L1 classes (%2)\nRemoved classes shown in %3").arg(result.classCount).arg(set.name)
             .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
