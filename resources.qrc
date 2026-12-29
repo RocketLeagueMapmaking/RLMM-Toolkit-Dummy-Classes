@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/DummyClasses">
+        <file>lists/base.txt</file>
+        <file>lists/extended.csv</file>
+    </qresource>
+</RCC>

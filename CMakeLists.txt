@@ -10,17 +10,27 @@ set(PLUGIN_VERSION "0.0.0-dev" CACHE STRING "Version of the plugin")
 add_subdirectory(core)
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 # More modules, such as Network, go here and in target_link_libraries
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 
 add_library(DummyClasses MODULE
+    include/ClassSets.hpp
     include/DummyClasses.hpp
     include/DummyClassesWidget.hpp
+    include/GeneratedClasses.hpp
+    include/icons.hpp
     include/PluginManifest.hpp
     include/RLMMInterface.hpp
+    include/UdkFolder.hpp
+    resources.qrc
+    src/ClassSets.cpp
     src/DummyClasses.cpp
     src/DummyClassesWidget.cpp
+    src/GeneratedClasses.cpp
+    src/icons.cpp
+    src/UdkFolder.cpp
 )
 target_include_directories(DummyClasses PRIVATE include)
 target_compile_definitions(DummyClasses PRIVATE PLUGIN_VERSION="${PLUGIN_VERSION}")

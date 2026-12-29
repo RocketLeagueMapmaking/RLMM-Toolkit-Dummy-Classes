@@ -1,9 +1,451 @@
 #include "DummyClassesWidget.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QLoggingCategory>
+#include <QMessageBox>
+#include <QSettings>
+#include <QVBoxLayout>
+
+#include <exception>
+#include <initializer_list>
+#include <memory>
+#include <utility>
+
+#include "GeneratedClasses.hpp"
+#include "Generator.hpp"
+#include "icons.hpp"
+#include "PluginManifest.hpp"
+#include "UdkFolder.hpp"
+
+namespace {
+
+// What is logged with this is in the toolkit's log (File > View Log)
+Q_LOGGING_CATEGORY(pluginLog, PluginManifest::ID)
+
+const int WORKER_STACK_SIZE = 16 * 1024 * 1024;    // The generator follows long chains of classes
+const int MAX_LOGGED_FAILURES = 20;
+
+// Not next to the DLL, because the toolkit deletes that folder when it updates the plugin.
+QSettings settings() {
+    return QSettings("RLMM", PluginManifest::ID);
+}
+
+// Where RLUPKTool saves decrypted packages, or an empty string if it was never used
+QString decryptedPackagesFolder() {
+    return QSettings("RLMM", "RLUPKTool").value("output").toString();
+}
+
+// A path that can be typed or browsed for
+QHBoxLayout* createPathRow(const QString& icon, const QString& tip, std::initializer_list<QWidget*> widgets) {
+    auto* label = new IconLabel(icon);
+    label->setToolTip(tip);
+
+    auto* row = new QHBoxLayout();
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(label);
+    for (QWidget* widget : widgets) {
+        row->addWidget(widget, qobject_cast<QLineEdit*>(widget) ? 1 : 0);
+    }
+    return row;
+}
+
+std::vector<std::filesystem::path> toPaths(const QStringList& files) {
+    std::vector<std::filesystem::path> paths;
+    for (const QString& file : files) {
+        paths.push_back(QFileInfo(file).filesystemFilePath());
+    }
+    return paths;
+}
+
+std::vector<std::filesystem::path> findGamePackages(const QString& folder) {
+    if (folder.isEmpty()) {
+        return std::vector<std::filesystem::path>(dummygen::gamePackages().size());    // Not the current folder
+    }
+    return dummygen::findGamePackages(QFileInfo(folder).filesystemFilePath());
+}
+
+QString sentence(QString text) {
+    return text.isEmpty() ? text : text.replace(0, 1, text[0].toUpper());
+}
+
+}
+
 DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
     QWidget(parent)
 {
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(createGameBox());
+    layout->addWidget(createClassesBox());
+    layout->addWidget(createUdkBox());
+    layout->addWidget(createStatusBox());
+    layout->addStretch();
+
+    connect(this, &DummyClassesWidget::progressed, &mProgress, &QProgressBar::setValue);
+
+    updateClassSet();
+    refresh();
+}
+
+// Uninstalling a plugin deletes its widget while the toolkit keeps running, so stop everything
+// that still uses the widget here.
+DummyClassesWidget::~DummyClassesWidget() {
+    if (mWorker) {
+        mWorker->requestInterruption();
+        mWorker->wait();
+    }
 }
 
 void DummyClassesWidget::refresh() {
+    if (isBusy()) {
+        return;
+    }
+
+    if (mGameEdit.text().isEmpty()) {
+        mGameEdit.setText(decryptedPackagesFolder());
+    }
+    const std::vector<std::filesystem::path> packages = findGamePackages(mGameEdit.text());
+    QStringList missing;
+    for (std::size_t i = 0; i < packages.size(); ++i) {
+        if (packages[i].empty()) {
+            missing.append(QString::fromStdString(dummygen::gamePackages()[i]));
+        }
+    }
+    mMissingPackages = missing.join(", ");
+    if (missing.isEmpty()) {
+        mGameStatus.setText("All packages found");
+    }
+    else {
+        mGameStatus.setText((missing.size() == int(packages.size()) ? "Needs the decrypted packages " : "Missing: ") + mMissingPackages);
+    }
+
+    mUdkProblem = UdkFolder(mUdkEdit.text()).problem();
+    mUdkStatus.setText(mUdkProblem.isEmpty() ? "UDK found" : mUdkProblem);
+    updateState();
+}
+
+// ---------- game ----------
+
+QGroupBox* DummyClassesWidget::createGameBox() {
+    mGameEdit.setPlaceholderText("Folder with decrypted packages, such as the output folder of RLUPKTool");
+    mGameEdit.setText(settings().value("packages").toString());
+    mGameButton.setText("Browse...");
+    connect(&mGameEdit, &QLineEdit::editingFinished, this, [this]() {
+        settings().setValue("packages", mGameEdit.text());
+        refresh();
+        });
+    connect(&mGameButton, &QPushButton::clicked, this, [this]() {
+        const QString folder = QFileDialog::getExistingDirectory(this, "Folder with decrypted packages", mGameEdit.text());
+        if (!folder.isEmpty()) {
+            mGameEdit.setText(QDir::toNativeSeparators(folder));
+            settings().setValue("packages", mGameEdit.text());
+            refresh();
+        }
+        });
+
+    auto* box = new QGroupBox("Rocket League");
+    auto* layout = new QVBoxLayout(box);
+    layout->addLayout(createPathRow("file/folder", "Folder", { &mGameEdit, &mGameButton }));
+    layout->addWidget(&mGameStatus);
+    return box;
+}
+
+// ---------- classes ----------
+
+QGroupBox* DummyClassesWidget::createClassesBox() {
+    auto* sets = new QHBoxLayout();
+    sets->setSpacing(0);
+    sets->setAlignment(Qt::AlignLeft);
+    const QString saved = settings().value("set", "Extended").toString();
+    for (int i = 0; i < classSets().size(); ++i) {
+        const ClassSetInfo& info = classSets()[i];
+        auto* button = new QPushButton(toolkitIcon(info.icon), info.name);
+        button->setToolTip(info.description);
+        button->setCheckable(true);
+        button->setChecked(info.name == saved || i == 0);    // The group unchecks the first one again
+        connect(button, &QPushButton::toggled, this, [this](bool on) {
+            if (on) {
+                settings().setValue("set", classSet().name);
+                updateClassSet();
+                updateState();
+            }
+            });
+        mSetButtons.addButton(button, i);
+        sets->addWidget(button);
+    }
+
+    mChecklistEdit.setPlaceholderText("Checklist, a .csv file with the columns Extraneous and Class");
+    mChecklistEdit.setText(settings().value("checklist").toString());
+    mChecklistButton.setText("Browse...");
+    mSaveChecklistButton.setText("New...");
+    mSaveChecklistButton.setToolTip("Saves the list of Extended as a file that you can edit");
+    connect(&mChecklistEdit, &QLineEdit::editingFinished, this, [this]() {
+        settings().setValue("checklist", mChecklistEdit.text());
+        updateClassSet();
+        updateState();
+        });
+    connect(&mChecklistButton, &QPushButton::clicked, this, [this]() {
+        const QString path = QFileDialog::getOpenFileName(this, "Checklist", mChecklistEdit.text(), "Checklists (*.csv);;All files (*)");
+        if (!path.isEmpty()) {
+            mChecklistEdit.setText(QDir::toNativeSeparators(path));
+            settings().setValue("checklist", mChecklistEdit.text());
+            updateClassSet();
+            updateState();
+        }
+        });
+    connect(&mSaveChecklistButton, &QPushButton::clicked, this, &DummyClassesWidget::onSaveChecklistClicked);
+    mChecklistRow.setLayout(createPathRow("file/file-text", "Checklist", { &mChecklistEdit, &mChecklistButton, &mSaveChecklistButton }));
+
+    mOutputEdit.setPlaceholderText("Where to save the generated classes");
+    mOutputEdit.setText(settings().value("output").toString());
+    mOutputButton.setText("Browse...");
+    connect(&mOutputEdit, &QLineEdit::textChanged, this, [this]() {
+        settings().setValue("output", mOutputEdit.text());
+        updateState();
+        });
+    connect(&mOutputButton, &QPushButton::clicked, this, [this]() {
+        const QString folder = QFileDialog::getExistingDirectory(this, "Folder for the generated classes", mOutputEdit.text());
+        if (!folder.isEmpty()) {
+            mOutputEdit.setText(QDir::toNativeSeparators(folder));
+        }
+        });
+
+    mGenerateButton.setText("Generate");
+    mGenerateButton.setDefault(true);
+    connect(&mGenerateButton, &QPushButton::clicked, this, &DummyClassesWidget::onGenerateClicked);
+    auto* work = new QHBoxLayout();
+    work->addWidget(&mGenerateButton);
+    work->addWidget(&mGenerateHint, 1);
+
+    mSetDescription.setWordWrap(true);
+    auto* box = new QGroupBox("Classes");
+    auto* layout = new QVBoxLayout(box);
+    layout->addLayout(sets);
+    layout->addWidget(&mSetDescription);
+    layout->addWidget(&mChecklistRow);
+    layout->addLayout(createPathRow("file/folder", "Folder", { &mOutputEdit, &mOutputButton }));
+    layout->addLayout(work);
+    return box;
+}
+
+const ClassSetInfo& DummyClassesWidget::classSet() const {
+    return classSets()[qMax(0, mSetButtons.checkedId())];
+}
+
+// Shows what the chosen set is, and how many classes it has.
+void DummyClassesWidget::updateClassSet() {
+    for (QAbstractButton* button : mSetButtons.buttons()) {
+        static_cast<QPushButton*>(button)->setDefault(button->isChecked());    // The toolkit makes these green
+    }
+    const ClassSetInfo& info = classSet();
+    const bool isCustom = info.set == ClassSet::Custom;
+    mChecklistRow.setVisible(isCustom);
+    mChecklistProblem.clear();
+    QString count;
+    if (isCustom && mChecklistEdit.text().isEmpty()) {
+        mChecklistProblem = "Choose a checklist, or press New to make one";
+    }
+    else {
+        try {
+            const dummygen::ClassFilter filter = loadClassFilter(info.set, mChecklistEdit.text());
+            const std::size_t listed = filter.listed().size();
+            if (listed > 0) {
+                count = QString(" (%L1 classes)").arg(listed - filter.droppedCount());
+            }
+        }
+        catch (const std::exception& e) {
+            mChecklistProblem = "The checklist cannot be used: " + QString::fromUtf8(e.what());
+        }
+    }
+    mSetDescription.setText(info.description + count);
+}
+
+void DummyClassesWidget::onSaveChecklistClicked() {
+    const QString path = QFileDialog::getSaveFileName(this, "New checklist", "classes.csv", "Checklists (*.csv)");
+    if (path.isEmpty()) {
+        return;    // Canceled
+    }
+    const QByteArray list = extendedChecklist();
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(list) != list.size() || !file.flush()) {
+        QMessageBox::warning(this, "New checklist", file.errorString());
+        return;
+    }
+    mChecklistEdit.setText(QDir::toNativeSeparators(path));
+    settings().setValue("checklist", mChecklistEdit.text());
+    updateClassSet();
+    updateState();
+}
+
+// ---------- UDK ----------
+
+QGroupBox* DummyClassesWidget::createUdkBox() {
+    mUdkEdit.setPlaceholderText("UDK's folder, which has UDKGame in it, such as C:\\UDK\\Custom");
+    mUdkEdit.setText(settings().value("udk").toString());
+    mUdkButton.setText("Browse...");
+    connect(&mUdkEdit, &QLineEdit::editingFinished, this, [this]() {
+        settings().setValue("udk", mUdkEdit.text());
+        refresh();
+        });
+    connect(&mUdkButton, &QPushButton::clicked, this, [this]() {
+        const QString folder = QFileDialog::getExistingDirectory(this, "Folder of UDK", mUdkEdit.text());
+        if (!folder.isEmpty()) {
+            mUdkEdit.setText(QDir::toNativeSeparators(folder));
+            settings().setValue("udk", mUdkEdit.text());
+            refresh();
+        }
+        });
+
+    auto* box = new QGroupBox("UDK");
+    auto* layout = new QVBoxLayout(box);
+    layout->addLayout(createPathRow("file/folder", "Folder", { &mUdkEdit, &mUdkButton }));
+    layout->addWidget(&mUdkStatus);
+    return box;
+}
+
+// ---------- work ----------
+
+QGroupBox* DummyClassesWidget::createStatusBox() {
+    mCancelButton.setText("Cancel");
+    connect(&mCancelButton, &QPushButton::clicked, this, [this]() {
+        mWorker->requestInterruption();
+        mCancelButton.setEnabled(false);
+        });
+
+    auto* work = new QHBoxLayout();
+    work->addWidget(&mProgress, 1);
+    work->addWidget(&mCancelButton);
+
+    mStatus.setWordWrap(true);
+    auto* box = new QGroupBox("Status");
+    auto* layout = new QVBoxLayout(box);
+    layout->addLayout(work);
+    layout->addWidget(&mStatus);
+    return box;
+}
+
+void DummyClassesWidget::onGenerateClicked() {
+    // Files can have changed since the tab was opened
+    updateClassSet();
+    refresh();
+    if (!mGenerateButton.isEnabled()) {
+        return;
+    }
+
+    const UdkFolder udk(mUdkEdit.text());
+    auto input = std::make_shared<dummygen::GeneratorInput>();
+    input->game = findGamePackages(mGameEdit.text());
+    input->udk = toPaths(udk.scripts());
+    input->comments = toPaths(udk.dummyScripts());
+    input->generatedBefore = udk.generatedClasses();
+
+    const QString output = mOutputEdit.text();
+    const QString checklist = mChecklistEdit.text();
+    const ClassSetInfo set = classSet();
+    auto summary = std::make_shared<QString>();
+    runInBackground("Generating...", [this, input, output, checklist, set, summary]() -> QString {
+        input->filter = loadClassFilter(set.set, checklist);
+        const dummygen::GeneratorResult result = dummygen::generate(*input, [this](int percent) {
+            emit progressed(percent);
+            return !QThread::currentThread()->isInterruptionRequested();
+            });
+        const QString error = GeneratedClasses::save(result, output);
+        if (!error.isEmpty()) {
+            return error;
+        }
+        for (std::size_t i = 0; i < result.failures.size() && i < MAX_LOGGED_FAILURES; ++i) {
+            qCWarning(pluginLog).noquote() << "Not read:" << QString::fromStdString(result.failures[i]);
+        }
+        *summary = QString("Generated %L1 classes (%2). What was left out is in %3").arg(result.classCount).arg(set.name)
+            .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
+        qCInfo(pluginLog).noquote() << *summary;
+        if (!result.failures.empty()) {
+            *summary += ". Not everything could be read, see File > View Log";
+        }
+        return {};
+        }, [this, summary]() {
+            mSummary = *summary;
+            });
+}
+
+// The work returns what went wrong, or an empty string. It must not touch widgets. What comes after it
+// runs on the UI thread, but only if nothing went wrong.
+void DummyClassesWidget::runInBackground(const QString& activity, const std::function<QString()>& work, const std::function<void()>& succeeded) {
+    mActivity = activity;
+    mSummary.clear();
+    mProgress.setValue(0);
+
+    if (mWorker) {
+        mWorker->wait();    // It can need a moment after its last signal
+    }
+    auto error = std::make_shared<QString>();
+    mWorker.reset(QThread::create([work, error]() {
+        try {
+            *error = work();
+        }
+        catch (const dummygen::Canceled&) {
+            *error = "Canceled";
+        }
+        catch (const std::exception& e) {
+            *error = QString::fromLocal8Bit(e.what());
+        }
+        }));
+    mWorker->setStackSize(WORKER_STACK_SIZE);
+    connect(mWorker.get(), &QThread::finished, this, [this, error, succeeded]() {
+        mActivity.clear();
+        if (error->isEmpty()) {
+            succeeded();
+        }
+        else {
+            mSummary = sentence(*error);
+            mProgress.setValue(0);
+            qCWarning(pluginLog).noquote() << mSummary;
+        }
+        refresh();
+        });
+    mWorker->start();
+    updateState();
+}
+
+// ---------- state ----------
+
+bool DummyClassesWidget::isBusy() const {
+    return !mActivity.isEmpty();
+}
+
+// Enables what can be used, and says what is missing.
+void DummyClassesWidget::updateState() {
+    const bool busy = isBusy();
+    for (QWidget* widget : std::initializer_list<QWidget*>{ &mGameEdit, &mGameButton, &mUdkEdit, &mUdkButton,
+        &mChecklistRow, &mOutputEdit, &mOutputButton }) {
+        widget->setEnabled(!busy);
+    }
+    for (QAbstractButton* button : mSetButtons.buttons()) {
+        button->setEnabled(!busy);
+    }
+    mCancelButton.setEnabled(busy);
+    mStatus.setText(busy ? mActivity : mSummary);
+    if (busy) {
+        mGenerateButton.setEnabled(false);
+        return;
+    }
+
+    QString missing;
+    if (!mMissingPackages.isEmpty()) {
+        missing = "Choose a folder with the game's decrypted packages";
+    }
+    else if (!mUdkProblem.isEmpty()) {
+        missing = "Choose the folder of your UDK first. Its scripts tell which classes are missing";
+    }
+    else if (!mChecklistProblem.isEmpty()) {
+        missing = mChecklistProblem;
+    }
+    else if (mOutputEdit.text().isEmpty()) {
+        missing = "Choose an output folder";
+    }
+    mGenerateButton.setEnabled(missing.isEmpty());
+    mGenerateHint.setText(missing);
 }
