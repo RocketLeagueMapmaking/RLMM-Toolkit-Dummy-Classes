@@ -7,6 +7,7 @@
 
 #include "RLMMInterface.hpp"
 
+class ClassTasks;
 class DummyClassesWidget;
 
 // What RLMM Toolkit loads. RLMMInterface.hpp explains when it calls what.
@@ -25,5 +26,7 @@ public:
     void stop() override;
 
 private:
-    std::unique_ptr<DummyClassesWidget> mWidget;    // Only exists between start() and stop()
+    // These only exist between start() and stop(). The widget uses the tasks.
+    std::unique_ptr<ClassTasks> mTasks;
+    std::unique_ptr<DummyClassesWidget> mWidget;
 };

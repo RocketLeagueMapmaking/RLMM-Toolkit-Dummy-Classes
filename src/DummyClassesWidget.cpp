@@ -5,31 +5,19 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGridLayout>
-#include <QLoggingCategory>
 #include <QMessageBox>
 #include <QSettings>
 
 #include <exception>
 #include <initializer_list>
-#include <memory>
-#include <numeric>
 #include <utility>
 
-#include "GeneratedClasses.hpp"
 #include "Generator.hpp"
 #include "PluginManifest.hpp"
 
 namespace {
 
-// What is logged with this is in the toolkit's log (File > View Log)
-Q_LOGGING_CATEGORY(pluginLog, PluginManifest::ID)
-
-const int WORKER_STACK_SIZE = 16 * 1024 * 1024;    // The generator follows long chains of classes
 const int PACKAGES_PER_ROW = 3;
-
-// How far the progress of generating is after UDK's sources were searched, and before the files are saved
-const int SEARCHED_PERCENT = 30;
-const int GENERATED_PERCENT = 60;
 
 // Not next to the DLL, because the toolkit deletes that folder when it updates the plugin.
 QSettings settings() {
@@ -55,14 +43,6 @@ QHBoxLayout* createPathRow(const QString& icon, const QString& tip, std::initial
     return row;
 }
 
-std::vector<std::filesystem::path> toPaths(const QStringList& files) {
-    std::vector<std::filesystem::path> paths;
-    for (const QString& file : files) {
-        paths.push_back(QFileInfo(file).filesystemFilePath());
-    }
-    return paths;
-}
-
 // The icon and the tooltip for a package
 std::pair<QString, QString> describe(CorePackages::State state) {
     switch (state) {
@@ -80,14 +60,11 @@ std::pair<QString, QString> describe(CorePackages::State state) {
     return { "action/close", "Missing" };
 }
 
-QString sentence(QString text) {
-    return text.isEmpty() ? text : text.replace(0, 1, text[0].toUpper());
 }
 
-}
-
-DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
-    QWidget(parent)
+DummyClassesWidget::DummyClassesWidget(ClassTasks& tasks, QWidget* parent) :
+    QWidget(parent),
+    mTasks(tasks)
 {
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(createPackagesBox());
@@ -95,28 +72,16 @@ DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
     layout->addWidget(createUdkBox());
     layout->addStretch();
 
-    connect(this, &DummyClassesWidget::progressed, this, [this](int percent) {
-        if (mActiveTask) {
-            mActiveTask->progress.setValue(percent);
-        }
-        });
-    connect(&mDecryption, &CoreDecryption::progressed, this, &DummyClassesWidget::progressed);
+    connect(&mDecryption, &CoreDecryption::progressed, this, &DummyClassesWidget::onProgressed);
     connect(&mDecryption, &CoreDecryption::finished, this, &DummyClassesWidget::onDecryptionFinished);
     connect(&mDecryption, &CoreDecryption::availabilityChanged, this, &DummyClassesWidget::updateState);
-    connect(&mBuild, &UdkBuild::packageStarted, this, &DummyClassesWidget::onBuildPackageStarted);
-    connect(&mBuild, &UdkBuild::finished, this, &DummyClassesWidget::finishTask);
+    connect(&mTasks, &ClassTasks::started, this, &DummyClassesWidget::onTaskStarted);
+    connect(&mTasks, &ClassTasks::activityChanged, this, [this](const QString& activity) { mActiveTask->status.setText(activity); });
+    connect(&mTasks, &ClassTasks::progressed, this, &DummyClassesWidget::onProgressed);
+    connect(&mTasks, &ClassTasks::finished, this, &DummyClassesWidget::finishTask);
 
     updateClassSet();
     refresh();
-}
-
-// Uninstalling a plugin deletes its widget while the toolkit keeps running, so stop everything
-// that still uses the widget here.
-DummyClassesWidget::~DummyClassesWidget() {
-    if (mWorker) {
-        mWorker->requestInterruption();
-        mWorker->wait();
-    }
 }
 
 void DummyClassesWidget::refresh() {
@@ -433,43 +398,13 @@ void DummyClassesWidget::onGenerateClicked() {
         return;
     }
 
-    const UdkFolder udk(mUdkEdit.text());
-    auto input = std::make_shared<dummygen::GeneratorInput>();
-    input->game = mPackages.paths();
-    input->udk = toPaths(udk.scripts());
-    input->comments = toPaths(udk.dummyScripts());
-
-    const QString output = mOutputEdit.text();
-    const QString checklist = mChecklistEdit.text();
-    const ClassSetInfo set = classSet();
-    auto summary = std::make_shared<QString>();
-    startTask(mGenerateTask, "Generating classes...", true);
-    runInBackground([this, udk, input, output, checklist, set, summary]() -> QString {
-        input->filter = loadClassFilter(set.set, checklist);
-        input->generatedBefore = udk.generatedClasses(progressBetween(0, SEARCHED_PERCENT));
-        const Progress generating = progressBetween(SEARCHED_PERCENT, GENERATED_PERCENT);
-        const dummygen::GeneratorResult result = dummygen::generate(*input, [&generating](int percent) {
-            generating(percent);
-            return true;
-            });
-        const QString error = GeneratedClasses::save(result, set.name, output, progressBetween(GENERATED_PERCENT, 100));
-        if (!error.isEmpty()) {
-            return error;
-        }
-        for (const std::string& failure : result.failures) {
-            qCWarning(pluginLog).noquote() << "Failed to read:" << QString::fromStdString(failure);
-        }
-        *summary = QString("Generated %L1 classes (%2)\nRemoved classes shown in %3").arg(result.classCount).arg(set.name)
-            .arg(QDir::toNativeSeparators(QDir(output).filePath(GeneratedClasses::REPORT_FILE)));
-        qCInfo(pluginLog).noquote() << *summary;
-        if (input->comments.empty()) {
-            *summary += "\nNo comments or icons found in older Dummy Classes";
-        }
-        if (!result.failures.empty()) {
-            *summary += "\nNot everything could be read, see File > View Log";
-        }
-        return {};
-        }, [summary]() { return *summary; });
+    ClassTasks::Selection selection;
+    selection.packages = mPackages.paths();
+    selection.set = classSet();
+    selection.checklist = mChecklistEdit.text();
+    selection.udk = mUdkEdit.text();
+    selection.output = mOutputEdit.text();
+    mTasks.generate(selection);
 }
 
 void DummyClassesWidget::onInstallClicked() {
@@ -488,50 +423,31 @@ void DummyClassesWidget::onInstallClicked() {
         }
     }
 
-    const QString output = mOutputEdit.text();
-    auto udk = std::make_shared<UdkFolder>(mUdkEdit.text());
-    startTask(mUdkTask, "Installing classes...", false);    // It would leave UDK with half of them
-    runInBackground([this, udk, output]() {
-        const QString error = udk->install(output, progressBetween(0, 100, false));
-        const QString backup = udk->backupPath().isEmpty() ? "" : "\nBackup: " + QDir::toNativeSeparators(udk->backupPath());
-        return error.isEmpty() ? QString() : error + backup;
-        }, [udk]() {
-            QString summary = "Installation complete: " + udk->installedClasses().description;
-            if (!udk->backupPath().isEmpty()) {
-                summary += "\nBackup: " + QDir::toNativeSeparators(udk->backupPath());
-            }
-            qCInfo(pluginLog).noquote() << summary;
-            return summary;
-            });
+    mTasks.install(mOutputEdit.text(), mUdkEdit.text());
 }
 
 void DummyClassesWidget::onRebuildClicked() {
-    const UdkFolder udk(mUdkEdit.text());
-    mBuildCounts = udk.sourceCounts();
-    mBuildTotal = qMax(1, std::accumulate(mBuildCounts.begin(), mBuildCounts.end(), 0));
-    mBuildDone = 0;
-    startTask(mUdkTask, "Rebuilding UDK...", true);
-    mBuild.start(udk.compiler());
+    mTasks.rebuild(mUdkEdit.text());
 }
 
-// UDK does not say how far it is, only which package it compiles next. The number of files tells about how
-// long each of them takes.
-void DummyClassesWidget::onBuildPackageStarted(const QString& name) {
-    mUdkTask.status.setText("Rebuilding UDK: " + name);
-    mUdkTask.progress.setValue(100 * mBuildDone / mBuildTotal);
-    mBuildDone += mBuildCounts.take(name.toLower());
+// Other plugins can also start tasks, with other folders than those in the tab.
+void DummyClassesWidget::onTaskStarted(ClassTasks::Task task, const QString& activity) {
+    startTask(task == ClassTasks::Task::Generate ? mGenerateTask : mUdkTask, activity, task != ClassTasks::Task::Install);
+}
+
+void DummyClassesWidget::onProgressed(int percent) {
+    if (mActiveTask) {
+        mActiveTask->progress.setValue(percent);
+    }
 }
 
 void DummyClassesWidget::onCancelClicked() {
     mActiveTask->cancelButton.setEnabled(false);
-    if (mWorker && mWorker->isRunning()) {
-        mWorker->requestInterruption();
-    }
-    else if (mActiveTask == &mDecryptTask) {
+    if (mActiveTask == &mDecryptTask) {
         mDecryption.cancel();
     }
     else {
-        mBuild.cancel();
+        mTasks.cancel();
     }
 }
 
@@ -554,49 +470,6 @@ void DummyClassesWidget::finishTask(bool succeeded, const QString& result) {
     }
     mActiveTask = nullptr;
     refresh();
-}
-
-// For a part of the work in the background. It throws if the user has canceled, or if the
-// plugin is unloaded.
-Progress DummyClassesWidget::progressBetween(int start, int end, bool isCancelable) {
-    return [this, start, end, isCancelable](int percent) {
-        if (isCancelable && QThread::currentThread()->isInterruptionRequested()) {
-            throw dummygen::Canceled();
-        }
-        emit progressed(start + (end - start) * percent / 100);
-        };
-}
-
-// The work returns what went wrong, or an empty string. It must not touch widgets. What comes after it
-// runs on the UI thread, but only if nothing went wrong, and returns the result to show.
-void DummyClassesWidget::runInBackground(const std::function<QString()>& work, const std::function<QString()>& succeeded) {
-    if (mWorker) {
-        mWorker->wait();    // It can need a moment after its last signal
-    }
-    auto error = std::make_shared<QString>();
-    mWorker.reset(QThread::create([work, error]() {
-        try {
-            *error = work();
-        }
-        catch (const dummygen::Canceled&) {
-            *error = "Canceled";
-        }
-        catch (const std::exception& e) {
-            *error = QString::fromLocal8Bit(e.what());
-        }
-        }));
-    mWorker->setStackSize(WORKER_STACK_SIZE);
-    connect(mWorker.get(), &QThread::finished, this, [this, error, succeeded]() {
-        if (error->isEmpty()) {
-            finishTask(true, succeeded());
-        }
-        else {
-            const QString result = sentence(*error);
-            qCWarning(pluginLog).noquote() << result;
-            finishTask(false, result);
-        }
-        });
-    mWorker->start();
 }
 
 // ---------- state ----------

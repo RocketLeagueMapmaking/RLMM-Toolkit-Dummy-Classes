@@ -95,6 +95,7 @@ Of `Core`, `Engine` and `GFxUI`, only classes and types required by the other pa
   | `Writer` | Writes UnrealScript |
 
 - `src/DummyClassesWidget.cpp`: the tab.
+- `src/ClassTasks.cpp`: generates, installs and rebuilds in the background, without widgets.
 - `src/ClassSets.cpp`: the class sets. Their lists are in `lists`. `recommended.csv` is dummygen's `game_classes.csv`.
 - `src/CorePackages.cpp`: finds and checks the Core UPKs.
 - `src/CoreDecryption.cpp`: decrypts the Core UPKs with RLUPKTool.

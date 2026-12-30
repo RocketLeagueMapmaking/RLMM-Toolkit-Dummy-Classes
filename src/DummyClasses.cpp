@@ -1,5 +1,6 @@
 #include "DummyClasses.hpp"
 
+#include "ClassTasks.hpp"
 #include "DummyClassesWidget.hpp"
 #include "PluginManifest.hpp"
 
@@ -21,7 +22,8 @@ QVariantMap DummyClasses::manifest() const {
 }
 
 QWidget* DummyClasses::start() {
-    mWidget = std::make_unique<DummyClassesWidget>();
+    mTasks = std::make_unique<ClassTasks>();
+    mWidget = std::make_unique<DummyClassesWidget>(*mTasks);
     return mWidget.get();
 }
 
@@ -31,4 +33,5 @@ void DummyClasses::tabOpened() {
 
 void DummyClasses::stop() {
     mWidget.reset();
+    mTasks.reset();    // Waits for its thread
 }
