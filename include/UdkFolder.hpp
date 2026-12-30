@@ -68,12 +68,15 @@ public:
     QString install(const QString& folder, const Progress& progress);
     QString backupPath() const { return mBackup; }
 
+    // Adds the packages of the dummy classes to DefaultEngine.ini if they are missing. Backs it up before. Returns what
+    // went wrong, or an empty string.
+    QString updateIni();
+
 private:
     QFileInfoList dummySources() const;
     bool isInIni() const;
 
     QString removeInstalled(const InstalledClasses& installed, const std::unordered_set<std::string>& generated);
-    QString updateIni();
     bool backUp(const QString& path, bool move = false);
 
     QDir mDir;

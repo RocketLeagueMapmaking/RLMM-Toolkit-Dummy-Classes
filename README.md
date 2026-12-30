@@ -111,6 +111,31 @@ Of `Core`, `Engine` and `GFxUI`, only classes and types required by the other pa
 
 `RLMMInterface.hpp` must not be modified. It must match the version in RLMM Toolkit.
 
+## Use from other plugins
+
+Other plugins can generate and install classes and rebuild UDK, without including or linking anything. They find this plugin
+by its ID `DummyClasses` with the toolkit's `findPlugin`, and its methods and signals by name:
+
+```cpp
+connect(dummyClasses, SIGNAL(taskProgress(int, QString)), this, SLOT(onProgress(int, QString)));
+connect(dummyClasses, SIGNAL(taskFinished(bool, QString)), this, SLOT(onFinished(bool, QString)));
+
+QString error;
+const bool isSupported = QMetaObject::invokeMethod(dummyClasses, "generateClasses", Q_RETURN_ARG(QString, error),
+    Q_ARG(QString, packagesFolder), Q_ARG(QString, udk), Q_ARG(QString, "Recommended"), Q_ARG(QString, outputFolder));
+```
+
+| Method | Purpose |
+|---|---|
+| `QStringList classSetNames()` | The class sets, without Custom |
+| `QString generateClasses(packagesFolder, udk, classSet, outputFolder)` | Generates classes |
+| `QString installClasses(outputFolder, udk)` | Installs generated classes, with backups but without a prompt |
+| `QString rebuildUdk(udk)` | Rebuilds UDK. Adds the packages to `DefaultEngine.ini` if they are missing |
+| `void cancelTask()` | Cancels generating or rebuilding |
+
+The returned text is empty if the task has started. Otherwise, it contains the reason and can be displayed. `taskFinished`
+always follows a start. Only one task can run at a time, including those of the tab, which shows the progress of both.
+
 ## Build
 
 With Docker in Windows containers mode, in PowerShell:
