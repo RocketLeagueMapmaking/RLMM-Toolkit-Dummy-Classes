@@ -16,6 +16,7 @@
 #include <memory>
 
 #include "ClassSets.hpp"
+#include "CoreDecryption.hpp"
 #include "CorePackages.hpp"
 #include "icons.hpp"
 #include "UdkBuild.hpp"
@@ -48,6 +49,8 @@ private:
     QGroupBox* createUdkBox();
 
     void updatePackages();
+    void onDecryptClicked();
+    void onDecryptionFinished(bool succeeded, const QString& result);
 
     const ClassSetInfo& classSet() const;
     void updateClassSet();
@@ -75,7 +78,9 @@ private:
     QPushButton mPackagesButton;
     QList<IconLabel*> mPackageIcons;     // In the order of the packages
     QList<QLabel*> mPackageLabels;
-    QLabel mPackagesStatus;
+    CoreDecryption mDecryption;
+    QPushButton mDecryptButton;
+    Task mDecryptTask;
 
     // Classes
     QButtonGroup mSetButtons;    // The IDs are positions in classSets()

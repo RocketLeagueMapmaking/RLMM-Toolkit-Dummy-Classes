@@ -25,11 +25,7 @@ public:
     std::vector<std::filesystem::path> paths() const;
 
     bool isReady() const;
-    QString summary() const;    // What to do about those that are not ready
 
 private:
-    bool has(State state) const;
-
-    QString mFolder;
     QList<Package> mPackages;
 };

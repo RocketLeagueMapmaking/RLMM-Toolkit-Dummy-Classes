@@ -8,8 +8,8 @@ It is a C++ implementation of [dummygen](https://github.com/spencerarrasmith/dum
 
 ## Requirements
 
-- The six Core UPKs `AkAudio`, `Core`, `Engine`, `GFxUI`, `ProjectX` and `TAGame`, decrypted and decompressed, for
-  example with [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool).
+- The six Core UPKs `AkAudio`, `Core`, `Engine`, `GFxUI`, `ProjectX` and `TAGame`, decrypted and decompressed. If
+  [RLUPKTool](https://github.com/spencerarrasmith/RLMM-Toolkit-RLUPKTool) is installed, this plugin can decrypt them with it.
 - A UDK installation configured for Rocket League, for example with
   [UDK_RL_Setup](https://github.com/RocketLeagueMapmaking/UDK_RL_Setup), and compiled with RL-Dummy-Classes. Comments and
   editor icons are copied from these classes, because the game's packages contain neither. Without the icons, objects
@@ -17,8 +17,8 @@ It is a C++ implementation of [dummygen](https://github.com/spencerarrasmith/dum
 
 ## Usage
 
-1. Select the folder containing the Core UPKs. The state of each package is displayed: ready, encrypted, compressed,
-   invalid or missing.
+1. Select the folder containing the Core UPKs, or click **Decrypt with RLUPKTool**. The icon of each package shows whether
+   it is ready. Its tooltip contains the state: ready, encrypted, compressed, invalid or missing.
 2. Select a class set:
 
    | Set | Classes |
@@ -38,6 +38,18 @@ It is a C++ implementation of [dummygen](https://github.com/spencerarrasmith/dum
    if RL-Dummy-Classes was installed previously.
 
 Do not run UDK_RL_Setup after installation, because it restores the previous classes.
+
+### Decryption with RLUPKTool
+
+The button requires the RLUPKTool plugin, with a key and an output folder entered in its tab. If it is disabled, its tooltip
+contains the reason. The Core UPKs are searched for in these folders, in this order:
+
+1. The selected folder, if its packages are encrypted or compressed
+2. `TAGame\CookedPCConsole` in the toolkit's Rocket League folder
+3. The folder selected in RLUPKTool
+
+They are saved to the output folder of RLUPKTool, which is then selected here. RLUPKTool does not share its keys with this
+plugin.
 
 ### Report
 
@@ -85,6 +97,7 @@ Of `Core`, `Engine` and `GFxUI`, only classes and types required by the other pa
 - `src/DummyClassesWidget.cpp`: the tab.
 - `src/ClassSets.cpp`: the class sets. Their lists are in `lists`. `recommended.csv` is dummygen's `game_classes.csv`.
 - `src/CorePackages.cpp`: finds and checks the Core UPKs.
+- `src/CoreDecryption.cpp`: decrypts the Core UPKs with RLUPKTool.
 - `src/GeneratedClasses.cpp`: saves the generated classes.
 - `src/ClassRecord.cpp`: reads and writes `DummyClasses.json`.
 - `src/UdkFolder.cpp`: detects and installs classes in UDK.

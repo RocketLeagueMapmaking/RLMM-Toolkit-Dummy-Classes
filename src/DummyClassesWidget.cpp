@@ -63,21 +63,21 @@ std::vector<std::filesystem::path> toPaths(const QStringList& files) {
     return paths;
 }
 
-// The icon and the text for a package
+// The icon and the tooltip for a package
 std::pair<QString, QString> describe(CorePackages::State state) {
     switch (state) {
     case CorePackages::State::Ready:
-        return { "shape/check-tick", "ready" };
+        return { "shape/check-tick", "Ready" };
     case CorePackages::State::Encrypted:
-        return { "action/lock", "encrypted" };
+        return { "action/lock", "Encrypted" };
     case CorePackages::State::Compressed:
-        return { "misc/warning", "compressed" };
+        return { "misc/warning", "Compressed" };
     case CorePackages::State::Damaged:
-        return { "misc/warning", "invalid" };
+        return { "misc/warning", "Invalid" };
     case CorePackages::State::Missing:
         break;
     }
-    return { "action/close", "missing" };
+    return { "action/close", "Missing" };
 }
 
 QString sentence(QString text) {
@@ -100,6 +100,9 @@ DummyClassesWidget::DummyClassesWidget(QWidget* parent) :
             mActiveTask->progress.setValue(percent);
         }
         });
+    connect(&mDecryption, &CoreDecryption::progressed, this, &DummyClassesWidget::progressed);
+    connect(&mDecryption, &CoreDecryption::finished, this, &DummyClassesWidget::onDecryptionFinished);
+    connect(&mDecryption, &CoreDecryption::availabilityChanged, this, &DummyClassesWidget::updateState);
     connect(&mBuild, &UdkBuild::packageStarted, this, &DummyClassesWidget::onBuildPackageStarted);
     connect(&mBuild, &UdkBuild::finished, this, &DummyClassesWidget::finishTask);
 
@@ -145,10 +148,14 @@ QGroupBox* DummyClassesWidget::createPackagesBox() {
         }
         });
 
+    mDecryptButton.setText("Decrypt with RLUPKTool");
+    mDecryptButton.setIcon(toolkitIcon("action/unlock"));
+    connect(&mDecryptButton, &QPushButton::clicked, this, &DummyClassesWidget::onDecryptClicked);
+
     auto* packages = new QGridLayout();
     for (int i = 0; i < int(dummygen::gamePackages().size()); ++i) {
         auto* icon = new IconLabel(describe(CorePackages::State::Missing).first);
-        auto* label = new QLabel();
+        auto* label = new QLabel(QString::fromStdString(dummygen::gamePackages()[i]));
         auto* package = new QHBoxLayout();
         package->addWidget(icon);
         package->addWidget(label, 1);
@@ -161,8 +168,12 @@ QGroupBox* DummyClassesWidget::createPackagesBox() {
     auto* box = new QGroupBox("Core UPKs");
     auto* layout = new QVBoxLayout(box);
     layout->addLayout(createPathRow("file/folder", "Folder", { &mPackagesEdit, &mPackagesButton }));
+    auto* work = new QHBoxLayout();
+    layout->addLayout(work);
     layout->addLayout(packages);
-    layout->addWidget(&mPackagesStatus);
+    addTo(work, layout, mDecryptTask);
+    work->addWidget(&mDecryptTask.cancelButton);    // Moves it to the end
+    work->addWidget(&mDecryptButton);               // Below Browse
     return box;
 }
 
@@ -175,11 +186,30 @@ void DummyClassesWidget::updatePackages() {
     for (int i = 0; i < mPackages.packages().size(); ++i) {
         const CorePackages::Package& package = mPackages.packages()[i];
         const auto [icon, text] = describe(package.state);
+        const QString path = QDir::toNativeSeparators(QString::fromStdWString(package.path.wstring()));
+        const QString tip = path.isEmpty() ? text : text + "\n" + path;
         mPackageIcons[i]->setIcon(icon);
-        mPackageLabels[i]->setText(package.name + ": " + text);
-        mPackageLabels[i]->setToolTip(QDir::toNativeSeparators(QString::fromStdWString(package.path.wstring())));
+        mPackageIcons[i]->setToolTip(tip);
+        mPackageLabels[i]->setToolTip(tip);
     }
-    mPackagesStatus.setText(mPackages.summary());
+    mDecryption.setPreferredFolder(mPackages.isReady() ? QString() : mPackagesEdit.text());
+}
+
+void DummyClassesWidget::onDecryptClicked() {
+    startTask(mDecryptTask, {}, true);
+    const QString error = mDecryption.start();
+    if (!error.isEmpty()) {
+        finishTask(false, error);
+    }
+}
+
+// RLUPKTool logs what it does, including failures.
+void DummyClassesWidget::onDecryptionFinished(bool succeeded, const QString& result) {
+    if (succeeded) {
+        mPackagesEdit.setText(QDir::toNativeSeparators(mDecryption.outputFolder()));
+        settings().setValue("packages", mPackagesEdit.text());
+    }
+    finishTask(succeeded, succeeded ? QString() : result);    // The icons show the rest
 }
 
 // ---------- classes ----------
@@ -497,6 +527,9 @@ void DummyClassesWidget::onCancelClicked() {
     if (mWorker && mWorker->isRunning()) {
         mWorker->requestInterruption();
     }
+    else if (mActiveTask == &mDecryptTask) {
+        mDecryption.cancel();
+    }
     else {
         mBuild.cancel();
     }
@@ -582,8 +615,15 @@ void DummyClassesWidget::updateState() {
     for (QAbstractButton* button : mSetButtons.buttons()) {
         button->setEnabled(!busy);
     }
-    mGenerateTask.cancelButton.setEnabled(false);    // startTask() enables that of the task
+    mDecryptTask.cancelButton.setEnabled(false);    // startTask() enables that of the task
+    mGenerateTask.cancelButton.setEnabled(false);
     mUdkTask.cancelButton.setEnabled(false);
+    mDecryptTask.status.setText(mDecryptTask.result);
+    mDecryptTask.status.setVisible(!mDecryptTask.result.isEmpty());
+    const QString decryptProblem = mDecryption.problem();
+    mDecryptButton.setEnabled(!busy && decryptProblem.isEmpty());
+    mDecryptButton.setToolTip(!decryptProblem.isEmpty() ? decryptProblem : QString("Decrypt the Core UPKs in %1 and save them to %2")
+        .arg(QDir::toNativeSeparators(mDecryption.inputFolder()), QDir::toNativeSeparators(mDecryption.outputFolder())));
     if (busy) {
         mGenerateButton.setEnabled(false);
         mInstallButton.setEnabled(false);

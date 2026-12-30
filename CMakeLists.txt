@@ -18,6 +18,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
 add_library(DummyClasses MODULE
     include/ClassRecord.hpp
     include/ClassSets.hpp
+    include/CoreDecryption.hpp
     include/CorePackages.hpp
     include/DummyClasses.hpp
     include/DummyClassesWidget.hpp
@@ -32,6 +33,7 @@ add_library(DummyClasses MODULE
     resources.qrc
     src/ClassRecord.cpp
     src/ClassSets.cpp
+    src/CoreDecryption.cpp
     src/CorePackages.cpp
     src/DummyClasses.cpp
     src/DummyClassesWidget.cpp
