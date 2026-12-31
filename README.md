@@ -29,7 +29,8 @@ It is a C++ implementation of [dummygen](https://github.com/spencerarrasmith/dum
    | **Custom** | Classes from a CSV checklist. Any mark in the `Extraneous` column removes the class in the `Class` column. **New** saves the Recommended list as a starting point |
 
    Parent classes of included classes are always generated, because UDK requires them for compilation.
-3. Select the output folder and the UDK folder, then click **Generate**. UDK's compiled scripts determine which classes
+3. Select the output folder and the UDK folder, then click **Generate**. The UDK folder is the **UDK File Path** on the
+   toolkit's Home tab, so changing one also changes the other. UDK's compiled scripts determine which classes
    are missing. UDK is not modified.
 4. Close UDK, then click **Install**. The classes are copied to `Development\Src`, and `AKAudio`, `ProjectX` and
    `TAGame` are added to `EditPackages` in `DefaultEngine.ini`.
@@ -105,6 +106,7 @@ Of `Core`, `Engine` and `GFxUI`, only classes and types required by the other pa
 - `src/EngineIni.cpp`: updates `DefaultEngine.ini`.
 - `src/UdkBuild.cpp`: rebuilds UDK and parses its output.
 - `include/Progress.hpp`: the progress callback for background work.
+- `include/ToolkitPaths.hpp`: the folders that all plugins share with the toolkit.
 - `include/PluginManifest.hpp`: the plugin's name, author and other metadata. The version is set by the build from the
   release tag.
 - `src/DummyClasses.cpp`: the plugin interface loaded by the toolkit.

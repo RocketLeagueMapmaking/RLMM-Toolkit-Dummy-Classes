@@ -14,6 +14,7 @@
 
 #include "Generator.hpp"
 #include "PluginManifest.hpp"
+#include "ToolkitPaths.hpp"
 
 namespace {
 
@@ -22,6 +23,15 @@ const int PACKAGES_PER_ROW = 3;
 // Not next to the DLL, because the toolkit deletes that folder when it updates the plugin.
 QSettings settings() {
     return QSettings("RLMM", PluginManifest::ID);
+}
+
+// Earlier versions had a UDK folder of their own
+void moveUdkSetting() {
+    const QString folder = settings().value("udk").toString();
+    if (ToolkitPaths::read(ToolkitPaths::UDK).isEmpty() && UdkFolder(folder).problem().isEmpty()) {
+        ToolkitPaths::write(ToolkitPaths::UDK, folder);
+    }
+    settings().remove("udk");
 }
 
 // Where RLUPKTool saves decrypted packages, or an empty string if it was never used
@@ -80,6 +90,7 @@ DummyClassesWidget::DummyClassesWidget(ClassTasks& tasks, QWidget* parent) :
     connect(&mTasks, &ClassTasks::progressed, this, &DummyClassesWidget::onProgressed);
     connect(&mTasks, &ClassTasks::finished, this, &DummyClassesWidget::finishTask);
 
+    moveUdkSetting();
     updateClassSet();
     refresh();
 }
@@ -89,6 +100,7 @@ void DummyClassesWidget::refresh() {
         return;
     }
 
+    updateUdkFolder();
     updatePackages();
     updateInstalled();
     updateState();
@@ -310,18 +322,12 @@ void DummyClassesWidget::onSaveChecklistClicked() {
 
 QGroupBox* DummyClassesWidget::createUdkBox() {
     mUdkEdit.setPlaceholderText("UDK installation folder, e.g. C:\\UDK\\Custom");
-    mUdkEdit.setText(settings().value("udk").toString());
     mUdkButton.setText("Browse...");
-    connect(&mUdkEdit, &QLineEdit::editingFinished, this, [this]() {
-        settings().setValue("udk", mUdkEdit.text());
-        refresh();
-        });
+    connect(&mUdkEdit, &QLineEdit::editingFinished, this, [this]() { setUdkFolder(mUdkEdit.text()); });
     connect(&mUdkButton, &QPushButton::clicked, this, [this]() {
         const QString folder = QFileDialog::getExistingDirectory(this, "Select UDK Folder", mUdkEdit.text());
         if (!folder.isEmpty()) {
-            mUdkEdit.setText(QDir::toNativeSeparators(folder));
-            settings().setValue("udk", mUdkEdit.text());
-            refresh();
+            setUdkFolder(QDir::toNativeSeparators(folder));
         }
         });
 
@@ -344,6 +350,25 @@ QGroupBox* DummyClassesWidget::createUdkBox() {
     layout->addLayout(work);
     addTo(work, layout, mUdkTask);
     return box;
+}
+
+void DummyClassesWidget::setUdkFolder(const QString& folder) {
+    mUdkEdit.setText(folder);
+    // The toolkit and other plugins only get folders that work
+    if (folder.isEmpty() || UdkFolder(folder).problem().isEmpty()) {
+        ToolkitPaths::write(ToolkitPaths::UDK, folder);
+        mSharedUdk = ToolkitPaths::read(ToolkitPaths::UDK);
+    }
+    refresh();
+}
+
+// Shows the toolkit's folder if it was changed on the Home tab or by another plugin.
+void DummyClassesWidget::updateUdkFolder() {
+    const QString folder = ToolkitPaths::read(ToolkitPaths::UDK);
+    if (folder != mSharedUdk) {
+        mSharedUdk = folder;
+        mUdkEdit.setText(QDir::toNativeSeparators(folder));
+    }
 }
 
 // Shows which classes UDK has, and how they compare to the generated ones.

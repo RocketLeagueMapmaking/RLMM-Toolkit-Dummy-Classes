@@ -49,6 +49,8 @@ private:
 
     const ClassSetInfo& classSet() const;
     void updateClassSet();
+    void setUdkFolder(const QString& folder);
+    void updateUdkFolder();
     void updateInstalled();
     void onSaveChecklistClicked();
 
@@ -89,6 +91,7 @@ private:
     Task mGenerateTask;
 
     // UDK
+    QString mSharedUdk;    // The toolkit's folder when it was last read or written
     QLineEdit mUdkEdit;
     QPushButton mUdkButton;
     QLabel mUdkStatus;

@@ -29,6 +29,7 @@ add_library(DummyClasses MODULE
     include/PluginManifest.hpp
     include/Progress.hpp
     include/RLMMInterface.hpp
+    include/ToolkitPaths.hpp
     include/UdkBuild.hpp
     include/UdkFolder.hpp
     resources.qrc
